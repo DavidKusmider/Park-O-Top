@@ -39,6 +39,13 @@ let favorites = [];      // favourite parkings of the user (PHP/favorites.php)
 let searchRadius = 1;
 let nbMaxResults = 10;
 
+/* Tile URL with the CARTO key (.env CARTO_API_KEY), if one is set */
+function tileUrl(theme) {
+	const key = window.PARKOTOP && window.PARKOTOP.cartoKey;
+	const url = theme === 'dark' ? TILES.dark : TILES.light;
+	return key ? url + '?key=' + encodeURIComponent(key) : url;
+}
+
 function isLoggedIn() {
 	return Boolean(window.PARKOTOP && window.PARKOTOP.loggedIn);
 }
@@ -746,7 +753,7 @@ async function addLocationToMap() {
 
 /* Map background follows the site theme (called by theme.js) */
 function switchMapTheme(theme) {
-	if (tileLayer) tileLayer.setUrl(theme === 'dark' ? TILES.dark : TILES.light);
+	if (tileLayer) tileLayer.setUrl(tileUrl(theme));
 }
 
 function initMap() {
@@ -754,7 +761,7 @@ function initMap() {
 	if (!element || typeof L === 'undefined') return;
 	map = L.map(element, { zoomControl: false, attributionControl: true }).setView([46.6, 2.4], 6); // France
 	const dark = typeof currentTheme === 'function' && currentTheme() === 'dark';
-	tileLayer = L.tileLayer(dark ? TILES.dark : TILES.light, {
+	tileLayer = L.tileLayer(tileUrl(dark ? 'dark' : 'light'), {
 		attribution: TILES_ATTRIBUTION,
 		subdomains: 'abcd',
 		maxZoom: 19,

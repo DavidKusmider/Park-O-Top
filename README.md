@@ -27,8 +27,9 @@ All keys and passwords are read from environment variables. Nothing secret is st
    - `OPENCAGE_API_KEY`: OpenCage Geocoding key, from https://opencagedata.com/dashboard (used by the server only).
    - `SMTP_*` and `CONTACT_RECIPIENT`: optional, to receive the contact form by email (Gmail app password: https://myaccount.google.com/apppasswords).
    - `MYSQL_*`: database passwords of your choice.
+   - `CARTO_API_KEY`: CARTO basemaps key for the map tiles, from https://carto.com/basemaps/apikey/ (free up to 5M tiles a month for non-commercial use, 1M for commercial use). It is visible in the browser, so limit it to your domain. Without it, the tiles show a watermark.
 
-The map needs no key: it uses OpenStreetMap data through Leaflet, CARTO map tiles and the public OSRM routing server. These free services are for light use; for heavy traffic, host your own tiles and OSRM server.
+The map uses OpenStreetMap data through Leaflet and CARTO tiles. Routes come from the public OSRM demo server (no key), which is for light use; for heavy traffic, host your own OSRM server.
 
 Demo account (created on the first start of the database): `demo@parkotop.fr` / `Demo1234!`
 

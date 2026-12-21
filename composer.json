@@ -1,0 +1,16 @@
+{
+    "name": "davidkusmider/park-o-top",
+    "description": "Find a parking in France, plan the route and follow your parking expenses.",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.3",
+        "ext-curl": "*",
+        "ext-mysqli": "*",
+        "phpmailer/phpmailer": "^6.10 || ^7.0"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}

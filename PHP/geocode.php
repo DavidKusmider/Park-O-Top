@@ -42,7 +42,6 @@ $body = curl_exec($curl);
 if ($body === false) {
 	error_log('OpenCage request failed: ' . curl_error($curl));
 }
-curl_close($curl);
 $json = $body ? json_decode($body, true) : null;
 
 if (!isset($json['results'][0])) {

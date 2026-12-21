@@ -1,0 +1,21 @@
+# Kept out of the Docker build context and of the image
+.git
+.gitignore
+.gitattributes
+.env
+.env.*
+!.env.example
+*.md
+docs/
+data/*
+!data/migrations/
+docker-compose*.yml
+compose*.yml
+Dockerfile
+.dockerignore
+node_modules/
+vendor/
+storage/
+*.log
+.vscode/
+.idea/

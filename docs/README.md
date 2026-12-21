@@ -72,6 +72,8 @@ flowchart LR
 
 | Diagram | Explains | Page |
 |---|---|---|
+| [Architecture](assets/diagrams/architecture.svg) | The browser, the container, MySQL and the outside services | [Architecture](03-architecture.md#layers) |
+| [Life of a search](assets/diagrams/search-sequence.svg) | The 13 steps of a search, MySQL or cache and Overpass | [Architecture](03-architecture.md#the-life-of-a-search) |
 | [Request flow](assets/request-flow.svg) | One request through Apache, `config.php`, an endpoint, the cache and MySQL | [Architecture](03-architecture.md) |
 | [Password hashing](assets/diagrams/password-hash.svg) | Argon2id, and old bcrypt hashes upgraded at log-in | [Security](06-security.md#passwords) |
 | [Log-in rate limit](assets/diagrams/throttle.svg) | Five wrong passwords in 15 minutes | [Security](06-security.md#rate-limits) |

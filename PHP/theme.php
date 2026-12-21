@@ -8,7 +8,8 @@ require_once __DIR__ . '/config.php';
 
 $action = $_REQUEST['action'] ?? '';
 
-if ($action === 'set' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($action === 'set') {
+	require_post_api();
 	$_SESSION['darkModeOn'] = (($_POST['value'] ?? '') === 'dark');
 	json_response(['theme' => $_SESSION['darkModeOn'] ? 'dark' : 'light']);
 }

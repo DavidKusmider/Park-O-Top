@@ -40,9 +40,7 @@ function short_text(string $name, int $max): ?string {
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 	json_response(list_favorites($idUser));
 }
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-	json_response(['error' => 'Méthode non autorisée'], 405);
-}
+require_post_api();
 
 switch ($_POST['action'] ?? '') {
 	case 'add':

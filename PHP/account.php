@@ -27,13 +27,29 @@ if ($ajax) {
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 	back('Méthode non autorisée');
 }
+if (!csrf_valid()) {
+	if ($ajax) {
+		json_response(['error' => CSRF_MESSAGE], 403);
+	}
+	back(CSRF_MESSAGE);
+}
 
 $idUser = current_user_id();
 
-/* Check the current password of the user */
+/* Check the current password of the user (5 wrong tries per 15 minutes) */
 function password_ok(int $idUser, string $passwd): bool {
+	$bucket = 'account-password:' . $idUser;
+	$wait = throttle_wait($bucket, 5);
+	if ($wait > 0) {
+		back(wait_message($wait, 'Trop de mots de passe incorrects'));
+	}
 	$hash = db_query('SELECT passwd FROM Users WHERE idUser = ?', 'i', [$idUser])->get_result()->fetch_row()[0] ?? '';
-	return $passwd !== '' && password_verify($passwd, $hash);
+	if ($passwd !== '' && password_verify($passwd, $hash)) {
+		throttle_clear($bucket);
+		return true;
+	}
+	throttle_hit($bucket, 15 * 60);
+	return false;
 }
 
 switch ($_POST['action'] ?? '') {
@@ -62,13 +78,14 @@ switch ($_POST['action'] ?? '') {
 		if (!password_ok($idUser, $current)) {
 			back('Le mot de passe actuel est incorrect');
 		}
-		if (strlen($new) < 8) {
-			back('Le nouveau mot de passe doit contenir au moins 8 caractères');
+		$problem = password_problem($new, $_SESSION['VAR_profil']['email'] ?? '');
+		if ($problem !== null) {
+			back('Nouveau mot de passe refusé : ' . $problem);
 		}
 		if ($new !== ($_POST['confirmPasswd'] ?? '')) {
 			back('Les deux nouveaux mots de passe ne sont pas identiques');
 		}
-		db_query('UPDATE Users SET passwd = ? WHERE idUser = ?', 'si', [password_hash($new, PASSWORD_BCRYPT), $idUser]);
+		db_query('UPDATE Users SET passwd = ? WHERE idUser = ?', 'si', [hash_password($new), $idUser]);
 		session_regenerate_id(true);
 		back('Mot de passe modifié', true);
 

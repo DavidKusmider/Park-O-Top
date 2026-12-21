@@ -6,8 +6,12 @@ function back_to_register(string $message): void {
 	exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-	back_to_register('Méthode non autorisée');
+require_post_form('../registerLogin.php?form=Register');
+
+// At most 5 new accounts per address and per hour
+$wait = throttle_wait('register:' . client_ip(), 5);
+if ($wait > 0) {
+	back_to_register(wait_message($wait, 'Trop de comptes créés depuis cette connexion'));
 }
 
 $lastName = trim($_POST['lastName'] ?? '');
@@ -28,8 +32,9 @@ if (!valid_name($firstName)) {
 if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) {
 	$errors[] = 'email invalide';
 }
-if (strlen($passwd) < 8) {
-	$errors[] = 'mot de passe trop court (8 caractères minimum)';
+$problem = password_problem($passwd, $email);
+if ($problem !== null) {
+	$errors[] = $problem;
 }
 if (($_POST['valid_conditions'] ?? '') !== 'on') {
 	$errors[] = 'vous devez accepter les conditions';
@@ -40,20 +45,23 @@ if ($errors) {
 
 $stmt = db_query('SELECT COUNT(*) FROM Users WHERE email = ?', 's', [$email]);
 if ((int) $stmt->get_result()->fetch_row()[0] > 0) {
+	throttle_hit('register:' . client_ip(), 3600); // also limits the guessing of registered emails
 	back_to_register('Email déjà utilisé');
 }
 
 db_query(
 	'INSERT INTO Users (email, lastName, firstName, passwd) VALUES (?, ?, ?, ?)',
 	'ssss',
-	[$email, $lastName, $firstName, password_hash($passwd, PASSWORD_BCRYPT)]
+	[$email, $lastName, $firstName, hash_password($passwd)]
 );
+$idUser = db()->insert_id; // read it now: the next queries change insert_id
 
 // The account is created: log the user in
+throttle_hit('register:' . client_ip(), 3600);
 session_regenerate_id(true);
-unset($_SESSION['registerForm']);
+unset($_SESSION['registerForm'], $_SESSION['csrfToken']);
 $_SESSION['VAR_profil'] = [
-	'idUser' => db()->insert_id,
+	'idUser' => $idUser,
 	'lastName' => $lastName,
 	'firstName' => $firstName,
 	'email' => $email,

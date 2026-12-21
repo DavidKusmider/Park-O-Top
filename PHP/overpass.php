@@ -32,32 +32,6 @@ function overpass_servers(): array {
 	return array_values(array_filter(array_map('trim', explode(',', $list))));
 }
 
-/* ---------- Small file cache ---------- */
-
-function cache_file(string $key): string {
-	$dir = rtrim(env('STORAGE_DIR', '/var/www/storage'), '/') . '/cache';
-	if (!is_dir($dir)) {
-		@mkdir($dir, 0770, true);
-	}
-	return $dir . '/' . sha1($key) . '.json';
-}
-
-/* Cached value, or null. With $maxAge = null, an old value is also returned (used when every server fails). */
-function cache_get(string $key, ?int $maxAge) {
-	$file = cache_file($key);
-	if (!is_file($file) || ($maxAge !== null && time() - filemtime($file) > $maxAge)) {
-		return null;
-	}
-	$value = json_decode((string) file_get_contents($file), true);
-	return is_array($value) ? $value : null;
-}
-
-function cache_set(string $key, array $value): void {
-	$file = cache_file($key);
-	@file_put_contents($file . '.tmp', json_encode($value));
-	@rename($file . '.tmp', $file);
-}
-
 /* ---------- HTTP ---------- */
 
 function http_get(string $url, int $timeout) {
@@ -282,6 +256,11 @@ function int_param(string $name, int $min, int $max, int $default): int {
 switch ($_GET['type'] ?? '') {
 	case 'parkings':
 		$max = int_param('max', 1, 100, 10);
+		// Protects the public servers: at most 60 parking searches per address and per 10 minutes
+		$wait = throttle('osm:' . client_ip(), 60, 600);
+		if ($wait > 0) {
+			json_response(['error' => wait_message($wait, 'Trop de recherches')], 429);
+		}
 		// Public parkings only. Nodes need a capacity tag (without borders, no surface to estimate it).
 		$filter = '[amenity=parking][access!~"^(private|no)$"]';
 		$area = trim((string) ($_GET['area'] ?? ''));

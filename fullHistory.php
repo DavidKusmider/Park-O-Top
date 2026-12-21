@@ -24,13 +24,13 @@ $pageTitle = 'Historique détaillé';
 	<main id="main" class="container page">
 		<div class="toolbar">
 			<div class="segmented" role="group" aria-label="Affichage">
-				<button type="button" id="viewFull" aria-pressed="true" onclick="createFullTable();"><i class="fa-solid fa-list" aria-hidden="true"></i> <span id="fullList">Liste complète</span></button>
-				<button type="button" id="viewByParking" aria-pressed="false" onclick="createTableByParking();"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Liste par parking</button>
+				<button type="button" id="viewFull" aria-pressed="true"><i class="fa-solid fa-list" aria-hidden="true"></i> <span id="fullList">Liste complète</span></button>
+				<button type="button" id="viewByParking" aria-pressed="false"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Liste par parking</button>
 			</div>
 			<div class="search-input toolbar__grow">
 				<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
 				<label for="tableFilter" class="visually-hidden">Filtrer les visites</label>
-				<input class="input" id="tableFilter" type="search" placeholder="Filtrer : ville, rue, parking…" oninput="filterTable()">
+				<input class="input" id="tableFilter" type="search" placeholder="Filtrer : ville, rue, parking…">
 			</div>
 			<span class="muted" id="tableCount" aria-live="polite"></span>
 			<a class="btn btn--sm" style="--clr: var(--clr-green)" id="exportCsv" href="PHP/exportVisits.php" download><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Exporter en CSV</a>
@@ -70,6 +70,6 @@ $pageTitle = 'Historique détaillé';
 	</dialog>
 
 	<?php include_once("Footer.php"); ?>
-	<script>window.addEventListener('load', createFullTable);</script>
+	<script nonce="<?= csp_nonce() ?>">window.addEventListener('load', createFullTable);</script>
 </body>
 </html>

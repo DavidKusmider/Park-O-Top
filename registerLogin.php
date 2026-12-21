@@ -23,7 +23,7 @@ $showRegister = ($_GET['form'] ?? '') === 'Register';
             <div class="auth<?= $showRegister ? ' right-panel-active' : '' ?>" id="container">
 
                 <div class="auth__form auth__signup sign-up-container">
-                    <form action="./PHP/registrationCheck.php" method="POST">
+                    <form action="./PHP/registrationCheck.php" method="POST"><?= csrf_field() ?>
                         <span class="eyebrow">Nouveau compte</span>
                         <h1>Créer un compte</h1>
                         <div class="form-grid">
@@ -43,11 +43,11 @@ $showRegister = ($_GET['form'] ?? '') === 'Register';
                         <div class="field">
                             <label for="registerPasswd">Mot de passe</label>
                             <div class="affix">
-                                <input type="password" name="passwd" id="registerPasswd" minlength="8" autocomplete="new-password" aria-describedby="passwdHint" required>
+                                <input type="password" name="passwd" id="registerPasswd" minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="passwdHint" required>
                                 <button type="button" class="affix__end" data-show-password="registerPasswd" aria-label="Afficher le mot de passe"><i class="fa-solid fa-eye"></i></button>
                             </div>
                             <div class="strength" id="passwdStrength" data-level="0" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-                            <span class="field__hint" id="passwdHint">8 caractères minimum. Mélangez lettres, chiffres et symboles.</span>
+                            <span class="field__hint" id="passwdHint">8 caractères minimum, avec au moins une lettre et un chiffre. Ajoutez des symboles pour plus de sécurité.</span>
                         </div>
                         <label class="checkbox"><input type="checkbox" name="valid_conditions" required> <span>J'accepte les <a href="personalData.php" target="_blank">conditions d'utilisation</a></span></label>
                         <button type="submit" class="btn btn--solid btn--block" style="--clr: var(--clr-red)">S'inscrire</button>
@@ -56,7 +56,7 @@ $showRegister = ($_GET['form'] ?? '') === 'Register';
                 </div>
 
                 <div class="auth__form auth__signin sign-in-container">
-                    <form action="./PHP/connectionCheck.php" method="POST">
+                    <form action="./PHP/connectionCheck.php" method="POST"><?= csrf_field() ?>
                         <span class="eyebrow">Bon retour</span>
                         <h1>Se connecter</h1>
                         <div class="field">
@@ -94,7 +94,7 @@ $showRegister = ($_GET['form'] ?? '') === 'Register';
             </div>
         </main>
 
-        <script>
+        <script nonce="<?= csp_nonce() ?>">
             const authContainer = document.getElementById("container");
             // Show / hide a password
             document.querySelectorAll("[data-show-password]").forEach((button) => {

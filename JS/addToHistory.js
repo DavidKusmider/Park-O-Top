@@ -71,3 +71,8 @@ async function addToHistory() {
 		button.disabled = false;
 	}
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+	const form = document.getElementById("addToHistoryForm");
+	if (form) form.addEventListener("submit", (event) => { event.preventDefault(); addToHistory(); });
+});

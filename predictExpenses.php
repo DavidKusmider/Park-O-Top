@@ -58,6 +58,6 @@ $pageTitle = 'Prédiction des dépenses';
 		</section>
 	</main>
 	<?php include_once("Footer.php"); ?>
-	<script>window.addEventListener('load', () => predict());</script>
+	<script nonce="<?= csp_nonce() ?>">window.addEventListener('load', () => predict());</script>
 </body>
 </html>

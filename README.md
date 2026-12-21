@@ -73,6 +73,19 @@ Run the following command in the root of this project (parking-app/): `docker co
 	5. If docker compose still doesn't work then try restarting your computer
 - If port 8000 is already used, change `APP_PORT` in `.env` and run `docker compose up -d` again.
 
+## Security
+
+- Passwords are hashed with Argon2id. Older bcrypt hashes are upgraded at the next login.
+- New passwords need 8 characters or more, with at least one letter and one digit.
+- Every form and every POST request carries a CSRF token tied to the session.
+- Limits: 5 failed logins per account (20 per address) in 15 minutes, 5 sign-ups and 5 contact messages per address per hour, and limits on address and parking lookups.
+- Session cookie: HttpOnly, SameSite=Lax, Secure over HTTPS. Sessions end after 2 hours without activity.
+- Headers: Content-Security-Policy with a nonce (no inline event handlers), nosniff, frame denied, referrer and permissions policies, HSTS over HTTPS. Apache and PHP versions are hidden.
+- Apache never serves `.env`, `.git`, `data/`, `docker/`, the Docker and Markdown files, or the PHP files that are only included.
+- Every query uses prepared statements, and every endpoint checks that the data belongs to the logged-in user.
+
+Behind a reverse proxy that handles HTTPS, set `TRUST_PROXY=1` in `.env`.
+
 ## Execution
 
 ### To open the website

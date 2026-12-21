@@ -43,6 +43,14 @@ CREATE TABLE IF NOT EXISTS Favorites(
 	UNIQUE KEY favorite_place (idUser, lat, lng),
 	FOREIGN KEY (idUser) REFERENCES Users(idUser) ON DELETE CASCADE
 );
+-- Rate limit counters (login, sign-up, contact form, address lookups)
+CREATE TABLE IF NOT EXISTS RateLimits (
+	bucket CHAR(40) NOT NULL PRIMARY KEY,
+	hits INT UNSIGNED NOT NULL,
+	resetAt INT UNSIGNED NOT NULL,
+	KEY idx_reset (resetAt)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS Parking(
 	idParking INT NOT NULL AUTO_INCREMENT,
 	idAddress INT,

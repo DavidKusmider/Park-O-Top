@@ -79,7 +79,7 @@ if (is_logged_in()) {
             <a href="./fullHistory.php"><i class="fa-solid fa-list"></i>Toutes mes visites</a>
             <a href="./form.php"><i class="fa-solid fa-life-ring"></i>Support</a>
             <a href="./aboutUs.php"><i class="fa-solid fa-people-group"></i>L'équipe</a>
-            <form action="PHP/signOut.php" method="post">
+            <form action="PHP/signOut.php" method="post"><?= csrf_field() ?>
               <button type="submit" id="disconnectButton"><i class="fa-solid fa-right-from-bracket"></i>Se déconnecter</button>
             </form>
           </div>

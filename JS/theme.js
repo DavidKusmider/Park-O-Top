@@ -105,6 +105,12 @@ function showToast(text, type = 'info') {
 
 /* Any button with data-dialog-close closes its <dialog>; a click on the backdrop too */
 document.addEventListener('click', (event) => {
+	const opener = event.target.closest('[data-dialog-open]');
+	if (opener) {
+		const target = document.getElementById(opener.dataset.dialogOpen);
+		if (target) target.showModal();
+		return;
+	}
 	const closer = event.target.closest('[data-dialog-close]');
 	if (closer) {
 		const dialog = closer.closest('dialog');

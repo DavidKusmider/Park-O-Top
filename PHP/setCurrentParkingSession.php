@@ -5,9 +5,7 @@
 */
 require_once __DIR__ . '/config.php';
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-	json_response(['error' => 'Méthode non autorisée'], 405);
-}
+require_post_api();
 
 function field(string $name, int $max = 100): string {
 	$value = trim((string) ($_POST[$name] ?? ''));

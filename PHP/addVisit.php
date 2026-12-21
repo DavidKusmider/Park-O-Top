@@ -7,9 +7,7 @@
 require_once __DIR__ . '/config.php';
 require_login_api();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-	json_response(['error' => 'Méthode non autorisée'], 405);
-}
+require_post_api();
 
 /*
 	Read an optional text field, limited in length ('' becomes null)

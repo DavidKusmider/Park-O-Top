@@ -109,6 +109,23 @@ function overpass(string $query): ?array {
 
 /* ---------- Nominatim (fallback for the parkings) ---------- */
 
+/*
+	Countries where addresses and towns are searched (.env SEARCH_COUNTRIES, ISO codes separated by commas,
+	e.g. "fr,be,ch"; empty: the whole world). Default: France.
+*/
+function search_countries(): string {
+	// Not set: France. Set but empty: the whole world.
+	$value = getenv('SEARCH_COUNTRIES');
+	$codes = array_filter(array_map('trim', explode(',', strtolower($value === false ? 'fr' : $value))), fn($c) => preg_match('/^[a-z]{2}$/', $c));
+	return implode(',', $codes);
+}
+
+/* Nominatim parameters limited to the chosen countries */
+function in_countries(array $params): array {
+	$countries = search_countries();
+	return $countries === '' ? $params : $params + ['countrycodes' => $countries];
+}
+
 function nominatim_url(array $params): string {
 	return rtrim(env('NOMINATIM_URL', 'https://nominatim.openstreetmap.org'), '/') . '/search?' . http_build_query($params);
 }
@@ -194,7 +211,7 @@ function town_box(string $name): ?array {
 	if ($cached !== null) {
 		return $cached;
 	}
-	$places = nominatim(['city' => $name, 'countrycodes' => 'fr', 'limit' => 1]);
+	$places = nominatim(in_countries(['city' => $name, 'limit' => 1]));
 	if (empty($places[0]['boundingbox'])) {
 		return null;
 	}
@@ -242,8 +259,12 @@ const LOCAL_PARKING = 10;
 /* True when an imported extract covers this point (false if nothing was imported or the database is down) */
 function local_covers(float $lat, float $lng): bool {
 	try {
-		$row = db_query('SELECT 1 FROM OsmAreas WHERE ? BETWEEN minLat AND maxLat AND ? BETWEEN minLng AND maxLng LIMIT 1', 'dd', [$lat, $lng])
-			->get_result()->fetch_row();
+		// The rectangle first (fast), then the exact border of the region when the import has it
+		$row = db_query(
+			'SELECT 1 FROM OsmAreas WHERE ? BETWEEN minLat AND maxLat AND ? BETWEEN minLng AND maxLng
+			 AND (shape IS NULL OR ST_Contains(shape, ST_GeomFromText(?))) LIMIT 1',
+			'dds', [$lat, $lng, sprintf('POINT(%.7F %.7F)', $lng, $lat)]
+		)->get_result()->fetch_row();
 		return $row !== null;
 	} catch (DatabaseUnavailable | mysqli_sql_exception $e) {
 		return false; // no import yet (missing table) or no database
@@ -297,6 +318,78 @@ function local_activity_counts(float $lat, float $lng, int $radius, int $categor
 	return $counts;
 }
 
+/* ---------- Photos ---------- */
+
+const PHOTO_TTL = 24 * 3600; // Mapillary links expire after a few days
+
+/* "File:Parking.jpg", a Commons URL or a bare file name -> "Parking.jpg" (null if it isn't one) */
+function commons_file(string $value): ?string {
+	if ($value === '' || strlen($value) > 300 || preg_match('/[\x00-\x1f<>"{}|]/', $value)) {
+		return null;
+	}
+	if (preg_match('~^https?://(commons\.wikimedia\.org/wiki/|upload\.wikimedia\.org/.*/)(File:)?([^/?#]+)$~i', $value, $m)) {
+		$value = rawurldecode($m[3]);
+	}
+	$value = preg_replace('/^(File|Fichier|Image):/i', '', $value);
+	return preg_match('/\.(jpe?g|png|webp|gif|tiff?)$/i', $value) ? str_replace(' ', '_', $value) : null;
+}
+
+function commons_photo(string $file): array {
+	$name = rawurlencode($file);
+	return [
+		'url' => "https://commons.wikimedia.org/wiki/Special:FilePath/$name?width=800",
+		'link' => "https://commons.wikimedia.org/wiki/File:$name",
+		'credit' => 'Wikimedia Commons',
+	];
+}
+
+function find_photo(float $lat, float $lng, string $commons, string $wikidata, string $image): array {
+	// 1. Photo named in the OpenStreetMap tags
+	$file = commons_file($commons) ?? commons_file($image);
+	if ($file) {
+		return commons_photo($file);
+	}
+	// 2. Photo of the Wikidata item (property P18)
+	if (preg_match('/^Q\d{1,12}$/', $wikidata)) {
+		$json = http_get("https://www.wikidata.org/wiki/Special:EntityData/$wikidata.json", 6);
+		$value = $json['entities'][$wikidata]['claims']['P18'][0]['mainsnak']['datavalue']['value'] ?? null;
+		if (is_string($value) && ($file = commons_file($value))) {
+			return commons_photo($file);
+		}
+	}
+	// 3. Street-level photo taken within about 40 m (needs a free Mapillary token)
+	$token = env('MAPILLARY_TOKEN');
+	if ($token !== '') {
+		[$south, $west, $north, $east] = box_around($lat, $lng, 40);
+		$json = http_get('https://graph.mapillary.com/images?' . http_build_query([
+			'access_token' => $token,
+			'fields' => 'id,thumb_1024_url,captured_at,creator',
+			'bbox' => "$west,$south,$east,$north",
+			'limit' => 5,
+		]), 6);
+		foreach ($json['data'] ?? [] as $photo) {
+			if (!empty($photo['thumb_1024_url']) && str_starts_with($photo['thumb_1024_url'], 'https://')) {
+				$date = isset($photo['captured_at']) ? date('m/Y', (int) ($photo['captured_at'] / 1000)) : '';
+				return [
+					'url' => $photo['thumb_1024_url'],
+					'link' => 'https://www.mapillary.com/app/?pKey=' . rawurlencode((string) $photo['id']),
+					'credit' => 'Mapillary' . (isset($photo['creator']['username']) ? ' · ' . $photo['creator']['username'] : '') . ($date ? " · $date" : ''),
+				];
+			}
+		}
+	}
+	// 4. Photo hosted elsewhere: only a link (the page doesn't load images from unknown sites)
+	if (preg_match('~^https://[^\s<>"]{5,490}$~', $image)) {
+		return ['url' => null, 'link' => $image, 'credit' => parse_url($image, PHP_URL_HOST) ?: ''];
+	}
+	return ['url' => null];
+}
+
+function cache_set_and_return(string $key, array $value): array {
+	cache_set($key, $value);
+	return $value;
+}
+
 /* ---------- Checked parameters ---------- */
 
 function float_param(string $name, float $min, float $max): float {
@@ -329,8 +422,8 @@ switch ($_GET['type'] ?? '') {
 			if (!preg_match("/^[\p{L}\d' -]{1,60}$/u", $area)) {
 				json_response(['error' => 'Zone invalide'], 400);
 			}
-			// ["ref:INSEE"] keeps only French administrative areas (there are other "Paris" in the world)
-			$prefix = 'area[name="' . $area . '"]["ref:INSEE"]->.searchArea;';
+			// In France, ["ref:INSEE"] keeps only French administrative areas (there are other "Paris" in the world)
+			$prefix = 'area[name="' . $area . '"]' . (search_countries() === 'fr' ? '["ref:INSEE"]' : '["boundary"="administrative"]') . '->.searchArea;';
 			$where = '(area.searchArea)';
 			$fallback = function () use ($area) {
 				$box = town_box($area);
@@ -410,7 +503,7 @@ switch ($_GET['type'] ?? '') {
 		if ($wait > 0) {
 			json_response(['error' => wait_message($wait, 'Trop de recherches d\'adresse')], 429);
 		}
-		$json = nominatim(['countrycodes' => 'fr', 'limit' => 1, 'q' => $q]);
+		$json = nominatim(in_countries(['limit' => 1, 'q' => $q]));
 		if ($json === null) {
 			json_response(['error' => 'La recherche d\'adresse ne répond pas, réessayez dans quelques instants.'], 503);
 		}
@@ -430,13 +523,45 @@ switch ($_GET['type'] ?? '') {
 		if ($cached !== null) {
 			json_response($cached);
 		}
-		$json = nominatim(['countrycodes' => 'fr', 'extratags' => 1, 'limit' => 1, 'city' => $city]);
+		$json = nominatim(in_countries(['extratags' => 1, 'limit' => 1, 'city' => $city]));
 		if ($json === null) {
 			json_response(['population' => 0]); // optional data: not cached, tried again next time
 		}
 		$result = ['population' => (int) ($json[0]['extratags']['population'] ?? 0)];
 		cache_set($key, $result);
 		json_response($result);
+
+	// Areas imported with the osm-import tool (answered from MySQL, without public servers)
+	case 'coverage':
+		try {
+			$rows = db_query('SELECT name, minLat, minLng, maxLat, maxLng, features, importedAt FROM OsmAreas ORDER BY name')->get_result()->fetch_all(MYSQLI_ASSOC);
+		} catch (DatabaseUnavailable | mysqli_sql_exception $e) {
+			$rows = []; // nothing imported yet
+		}
+		json_response(['areas' => array_map(fn($r) => [
+			'name' => $r['name'],
+			'box' => [(float) $r['minLat'], (float) $r['minLng'], (float) $r['maxLat'], (float) $r['maxLng']],
+			'features' => (int) $r['features'],
+			'importedAt' => $r['importedAt'],
+		], $rows), 'countries' => search_countries()]);
+
+	// Photo of a parking: OpenStreetMap tags (Wikimedia Commons, Wikidata), else Mapillary street-level photos
+	case 'photo':
+		$lat = round(float_param('lat', -90, 90), 5);
+		$lng = round(float_param('lng', -180, 180), 5);
+		$commons = trim((string) ($_GET['commons'] ?? ''));
+		$wikidata = trim((string) ($_GET['wikidata'] ?? ''));
+		$image = trim((string) ($_GET['image'] ?? ''));
+		$key = "photo:$lat,$lng|$commons|$wikidata|$image";
+		$cached = cache_get($key, PHOTO_TTL);
+		if ($cached !== null) {
+			json_response($cached);
+		}
+		$wait = throttle('photo:' . client_ip(), 120, 600);
+		if ($wait > 0) {
+			json_response(['error' => wait_message($wait, 'Trop de photos demandées')], 429);
+		}
+		json_response(cache_set_and_return($key, find_photo($lat, $lng, $commons, $wikidata, $image)));
 
 	default:
 		json_response(['error' => 'Type inconnu'], 400);

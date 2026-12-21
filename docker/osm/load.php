@@ -32,7 +32,8 @@ function categories(array $tags): array {
 
 /* Tags kept for parkings (what the site shows) */
 const PARKING_TAGS = ['name', 'capacity', 'fee', 'access', 'parking', 'opening_hours', 'operator', 'maxheight',
-	'payment:cash', 'payment:coins', 'payment:credit_card', 'payment:debit_card', 'amenity'];
+	'payment:cash', 'payment:coins', 'payment:credit_card', 'payment:debit_card', 'amenity', 'covered', 'maxstay', 'wheelchair',
+	'capacity:disabled', 'capacity:charging', 'supervised', 'website', 'image', 'wikimedia_commons', 'wikidata'];
 
 /* Bounds of any GeoJSON geometry: [minLat, minLng, maxLat, maxLng] */
 function bounds(array $coordinates, ?array &$box = null): array {
@@ -59,29 +60,77 @@ mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $db = new mysqli(env_value('DB_HOST', 'db'), env_value('MYSQL_USER'), env_value('MYSQL_PASSWORD'), env_value('MYSQL_DATABASE', 'usersdata'));
 $db->set_charset('utf8mb4');
 
-$db->query('CREATE TABLE IF NOT EXISTS OsmFeatures (
-	id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-	category TINYINT UNSIGNED NOT NULL,
-	osmType ENUM(\'node\', \'way\', \'relation\') NOT NULL,
-	osmId BIGINT UNSIGNED NOT NULL,
-	lat DOUBLE NOT NULL,
-	lng DOUBLE NOT NULL,
-	minLat DOUBLE NOT NULL, minLng DOUBLE NOT NULL, maxLat DOUBLE NOT NULL, maxLng DOUBLE NOT NULL,
-	tags JSON NULL,
-	KEY idx_category_position (category, lat, lng)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
-$db->query('CREATE TABLE IF NOT EXISTS OsmAreas (
-	id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-	name VARCHAR(200) NOT NULL,
-	minLat DOUBLE NOT NULL, minLng DOUBLE NOT NULL, maxLat DOUBLE NOT NULL, maxLng DOUBLE NOT NULL,
-	features INT UNSIGNED NOT NULL,
-	importedAt DATETIME NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+/* Tables of an import (the unique key drops the features found in 2 neighbouring extracts) */
+function create_tables(mysqli $db, string $suffix): void {
+	$db->query("CREATE TABLE IF NOT EXISTS OsmFeatures$suffix (
+		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+		category TINYINT UNSIGNED NOT NULL,
+		osmType ENUM('node', 'way', 'relation') NOT NULL,
+		osmId BIGINT UNSIGNED NOT NULL,
+		lat DOUBLE NOT NULL,
+		lng DOUBLE NOT NULL,
+		minLat DOUBLE NOT NULL, minLng DOUBLE NOT NULL, maxLat DOUBLE NOT NULL, maxLng DOUBLE NOT NULL,
+		tags JSON NULL,
+		KEY idx_category_position (category, lat, lng),
+		UNIQUE KEY uniq_feature (category, osmType, osmId)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+	$db->query("CREATE TABLE IF NOT EXISTS OsmAreas$suffix (
+		id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+		name VARCHAR(200) NOT NULL,
+		minLat DOUBLE NOT NULL, minLng DOUBLE NOT NULL, maxLat DOUBLE NOT NULL, maxLng DOUBLE NOT NULL,
+		shape MULTIPOLYGON NULL,
+		features INT UNSIGNED NOT NULL,
+		importedAt DATETIME NOT NULL
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
 
+/*
+	Border of a Geofabrik region (.poly file: rings of "lon lat" lines, a "!" before a hole)
+	as WKT MULTIPOLYGON, or null.
+*/
+function poly_to_wkt(string $file): ?string {
+	$lines = @file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+	if (!$lines) {
+		return null;
+	}
+	$polygons = [];
+	$ring = null;
+	$hole = false;
+	foreach (array_slice($lines, 1) as $line) {
+		$line = trim($line);
+		if ($line === 'END') {
+			if ($ring === null) {
+				break; // end of the file
+			}
+			if (count($ring) >= 4) {
+				if ($ring[0] !== end($ring)) {
+					$ring[] = $ring[0];
+				}
+				$text = '(' . implode(',', $ring) . ')';
+				if ($hole && $polygons) {
+					$polygons[count($polygons) - 1][] = $text;
+				} elseif (!$hole) {
+					$polygons[] = [$text];
+				}
+			}
+			$ring = null;
+		} elseif ($ring === null) {
+			$ring = [];
+			$hole = str_starts_with($line, '!');
+		} elseif (preg_match('/^(-?[\d.eE+-]+)\s+(-?[\d.eE+-]+)$/', $line, $m)) {
+			$ring[] = (float) $m[1] . ' ' . (float) $m[2];
+		}
+	}
+	if (!$polygons) {
+		return null;
+	}
+	return 'MULTIPOLYGON(' . implode(',', array_map(fn($p) => '(' . implode(',', $p) . ')', $polygons)) . ')';
+}
+
+create_tables($db, '');
 // Load into new tables, then swap them with the old ones in one step
 $db->query('DROP TABLE IF EXISTS OsmFeatures_new, OsmAreas_new, OsmFeatures_old, OsmAreas_old');
-$db->query('CREATE TABLE OsmFeatures_new LIKE OsmFeatures');
-$db->query('CREATE TABLE OsmAreas_new LIKE OsmAreas');
+create_tables($db, '_new');
 
 $rows = [];
 $flush = function () use ($db, &$rows): void {
@@ -89,7 +138,7 @@ $flush = function () use ($db, &$rows): void {
 		return;
 	}
 	$placeholders = implode(',', array_fill(0, count($rows), '(?,?,?,?,?,?,?,?,?,?)'));
-	$stmt = $db->prepare("INSERT INTO OsmFeatures_new (category, osmType, osmId, lat, lng, minLat, minLng, maxLat, maxLng, tags) VALUES $placeholders");
+	$stmt = $db->prepare("INSERT IGNORE INTO OsmFeatures_new (category, osmType, osmId, lat, lng, minLat, minLng, maxLat, maxLng, tags) VALUES $placeholders");
 	$stmt->bind_param(str_repeat('isidddddds', count($rows)), ...array_merge(...$rows));
 	$stmt->execute();
 	$rows = [];
@@ -143,10 +192,14 @@ for ($i = 1; $i <= (int) $count; $i++) {
 	$header = $info['header']['boxes'][0] ?? ($info['data']['bbox'] ?? null);
 	$area = $header ? [$header[1], $header[0], $header[3], $header[2]] : $covered;
 	if ($area !== null) {
-		$name = basename((string) ($info['file']['name'] ?? "file $i"));
-		$stmt = $db->prepare('INSERT INTO OsmAreas_new (name, minLat, minLng, maxLat, maxLng, features, importedAt) VALUES (?, ?, ?, ?, ?, ?, NOW())');
-		$stmt->bind_param('sddddi', $name, $area[0], $area[1], $area[2], $area[3], $features);
+		// Region name written by import.sh (e.g. "europe/france/ile-de-france"), else the file name
+		$name = trim((string) @file_get_contents("$folder/name-$i.txt")) ?: basename((string) ($info['file']['name'] ?? "file $i"));
+		$shape = poly_to_wkt("$folder/border-$i.poly");
+		$stmt = $db->prepare('INSERT INTO OsmAreas_new (name, minLat, minLng, maxLat, maxLng, shape, features, importedAt)
+			VALUES (?, ?, ?, ?, ?, ST_GeomFromText(?), ?, NOW())');
+		$stmt->bind_param('sddddsi', $name, $area[0], $area[1], $area[2], $area[3], $shape, $features);
 		$stmt->execute();
+		echo $shape ? "    border of $name loaded\n" : "    no border file for $name: its rectangle is used\n";
 	}
 	echo "    $features features from file $i\n";
 	$total += $features;

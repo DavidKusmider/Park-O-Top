@@ -13,11 +13,13 @@ set -eu
 DATA=/data
 mkdir -p "$DATA"
 # Temporary files are removed even when a step fails
-trap 'rm -f "$DATA"/filtered-*.osm.pbf "$DATA"/filtered-*.geojsonseq "$DATA"/info-*.json' EXIT
+trap 'rm -f "$DATA"/filtered-*.osm.pbf "$DATA"/filtered-*.geojsonseq "$DATA"/info-*.json "$DATA"/name-*.txt "$DATA"/border-*.poly' EXIT
 FILES=""
+NAMES=""
 
 if [ -n "${OSM_FILE:-}" ]; then
     FILES="$OSM_FILE"
+    NAMES=$(basename "$OSM_FILE" .osm.pbf)
 else
     REGIONS="${OSM_REGIONS:-europe/france/ile-de-france}"
     for region in $(echo "$REGIONS" | tr ',' ' '); do
@@ -30,7 +32,10 @@ else
         else
             curl -fL --retry 3 -o "$file" "https://download.geofabrik.de/$region-latest.osm.pbf"
         fi
+        # Exact border of the region: local answers are only given inside it
+        curl -fsL --retry 3 -o "$DATA/$name.poly" "https://download.geofabrik.de/$region.poly" || rm -f "$DATA/$name.poly"
         FILES="$FILES $file"
+        NAMES="$NAMES $region"
     done
 fi
 
@@ -47,6 +52,10 @@ for file in $FILES; do
         -o "$DATA/filtered-$i.geojsonseq" "$DATA/filtered-$i.osm.pbf"
     # Area covered by the file (from its header), used to know where local data can answer
     osmium fileinfo -e -j "$file" > "$DATA/info-$i.json"
+    name=$(echo $NAMES | cut -d' ' -f$i)
+    echo "$name" > "$DATA/name-$i.txt"
+    poly="${file%.osm.pbf}.poly"
+    if [ -f "$poly" ]; then cp "$poly" "$DATA/border-$i.poly"; fi
 done
 
 echo "==> Loading into MySQL"

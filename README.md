@@ -19,7 +19,7 @@ Please note that this project needs an Internet connection (maps, routes, parkin
 | MySQL | 9.7 LTS (`mysql:9.7`) | Long-term support release: no surprise major upgrade |
 | Composer | 2.9 (build only) | Installs PHPMailer 7, kept outside the web root |
 | OSM import tool | `ubuntu:24.04` with `osmium-tool` and `php-cli` (on demand only) | Loads Geofabrik extracts into MySQL |
-| Front-end | Vanilla JS, Chart.js 4, Leaflet 1.9, Font Awesome | Served by the site itself (no CDN) |
+| Front-end | Vanilla JS, Chart.js 4, Font Awesome, Google Maps JavaScript API | Chart.js and Font Awesome are served by the site itself; Google Maps is loaded from Google |
 
 ### How the image is built
 

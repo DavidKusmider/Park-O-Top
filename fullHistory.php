@@ -33,6 +33,7 @@ $pageTitle = 'Historique détaillé';
 				<input class="input" id="tableFilter" type="search" placeholder="Filtrer : ville, rue, parking…" oninput="filterTable()">
 			</div>
 			<span class="muted" id="tableCount" aria-live="polite"></span>
+			<a class="btn btn--sm" style="--clr: var(--clr-green)" id="exportCsv" href="PHP/exportVisits.php" download><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Exporter en CSV</a>
 		</div>
 		<div class="table-wrap">
 			<table class="table" id="tableFullHistory"></table>
@@ -44,6 +45,29 @@ $pageTitle = 'Historique détaillé';
 			</div>
 		</div>
 	</main>
+
+	<dialog class="dialog" id="editVisitDialog" aria-labelledby="editVisitTitle">
+		<form method="dialog" class="dialog__box" id="editVisitForm">
+			<h2 id="editVisitTitle"><i class="fa-solid fa-pen" aria-hidden="true"></i> Modifier la visite</h2>
+			<p class="muted" id="editVisitPlace"></p>
+			<div class="field">
+				<label for="editVisitDate">Date</label>
+				<input class="input" type="date" id="editVisitDate" required>
+			</div>
+			<div class="field">
+				<label for="editVisitExpenses">Montant</label>
+				<div class="affix">
+					<input class="input" type="number" id="editVisitExpenses" min="0" max="999.99" step="0.01" required>
+					<span class="affix__end">€</span>
+				</div>
+			</div>
+			<p class="field__error" id="editVisitError" role="alert"></p>
+			<div class="dialog__actions">
+				<button type="button" class="btn btn--sm" style="--clr: var(--clr-neutral)" value="cancel" data-dialog-close>Annuler</button>
+				<button type="submit" class="btn btn--sm btn--solid" style="--clr: var(--clr-blue)" id="editVisitSave"><i class="fa-solid fa-check" aria-hidden="true"></i> Enregistrer</button>
+			</div>
+		</form>
+	</dialog>
 
 	<?php include_once("Footer.php"); ?>
 	<script>window.addEventListener('load', createFullTable);</script>

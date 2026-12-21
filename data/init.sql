@@ -22,9 +22,27 @@ CREATE TABLE IF NOT EXISTS Users(
 	lastName VARCHAR(100),
 	firstName VARCHAR(100),
 	passwd VARCHAR(100) NOT NULL,
+	budget DECIMAL(7,2) NULL,
 	PRIMARY KEY (idUser)
 );
 
+CREATE TABLE IF NOT EXISTS Favorites(
+	idFavorite INT NOT NULL AUTO_INCREMENT,
+	idUser INT NOT NULL,
+	name VARCHAR(100),
+	address VARCHAR(255),
+	lat DECIMAL(15,12) NOT NULL,
+	lng DECIMAL(15,12) NOT NULL,
+	capacity INT NOT NULL DEFAULT 0,
+	fee TINYINT NOT NULL DEFAULT -1,
+	card TINYINT NOT NULL DEFAULT -1,
+	cash TINYINT NOT NULL DEFAULT -1,
+	openingHours VARCHAR(255),
+	createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	PRIMARY KEY (idFavorite),
+	UNIQUE KEY favorite_place (idUser, lat, lng),
+	FOREIGN KEY (idUser) REFERENCES Users(idUser) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS Parking(
 	idParking INT NOT NULL AUTO_INCREMENT,
 	idAddress INT,
@@ -51,7 +69,7 @@ INSERT INTO Addresses VALUES(NULL,'12 bis','Quai de la Tournelle', 'Paris', 'Fra
 INSERT INTO Addresses VALUES(NULL,'145','Avenue du Parc', 'Cergy', 'France', 95000, 49.037400000000, 2.075600000000);
 
 -- Demo account: demo@parkotop.fr / Demo1234!
-INSERT INTO Users VALUES(NULL,'demo@parkotop.fr', 'Démo', 'Compte', '$2y$10$shBjEXVEe4NIlc8.EojzVu.sm1.26.rKTk85faAPAgcYMLDH7OIaK');
+INSERT INTO Users VALUES(NULL,'demo@parkotop.fr', 'Démo', 'Compte', '$2y$10$shBjEXVEe4NIlc8.EojzVu.sm1.26.rKTk85faAPAgcYMLDH7OIaK', 50.00);
 
 INSERT INTO Parking VALUES(NULL, 1, 'Parking du port');
 INSERT INTO Parking VALUES(NULL, 1, 'Parking souterrain');

@@ -1,13 +1,14 @@
 <?php
 require_once __DIR__ . '/PHP/config.php';
 $pageTitle = 'Trouver un parking';
-$mapsKey = env('GOOGLE_MAPS_API_KEY');
 $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 	<head>
 		<?php include_once("head.php"); ?>
+		<link rel="stylesheet" href="./assets/vendor/leaflet/leaflet.css" />
+		<script src="./assets/vendor/leaflet/leaflet.js"></script>
 		<script src="./JS/global.js"></script>
 		<script src="./JS/index.js"></script>
 		<script src="./JS/map.js"></script>
@@ -15,35 +16,15 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 		<script>
 			// Address typed in a search bar (searched once the page is ready)
 			window.pendingAddressSearch = <?= json_encode($query, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-			window.mapsExpected = <?= $mapsKey !== '' ? 'true' : 'false' ?>;
 		</script>
-		<?php if ($mapsKey !== ''): ?>
-		<script src="https://maps.googleapis.com/maps/api/js?key=<?= e(urlencode($mapsKey)) ?>&callback=initMap&v=weekly&language=fr&region=FR" defer></script>
-		<?php endif; ?>
 	</head>
 
 	<body class="page-explore">
 		<?php include_once("Header.php"); ?>
 
-		<?php
-			if (!empty($_GET["message"])) {
-				$error_msg = $_GET["message"];
-				include("./PHP/errorMessage.php");
-			}
-		?>
-
 		<main id="main" class="explore">
 			<div class="explore__map">
 				<div id="map" aria-label="Carte des parkings"></div>
-				<?php if ($mapsKey === ''): ?>
-				<div class="map-empty" id="mapConfigError">
-					<div class="empty-state">
-						<i class="fa-solid fa-map" aria-hidden="true"></i>
-						<strong>Carte indisponible</strong>
-						<p>La variable <code>GOOGLE_MAPS_API_KEY</code> est vide dans le fichier <code>.env</code>. La recherche fonctionne quand même : les parkings s'affichent dans la liste.</p>
-					</div>
-				</div>
-				<?php endif; ?>
 				<span id="searchMsgBox" role="status" aria-live="polite" hidden></span>
 			</div>
 
@@ -86,6 +67,11 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 					</details>
 				</div>
 
+				<div class="segmented panel__tabs" id="panelTabs" role="group" aria-label="Listes">
+					<button type="button" data-tab="results" aria-pressed="true"><i class="fa-solid fa-list" aria-hidden="true"></i> Résultats</button>
+					<button type="button" data-tab="favorites" aria-pressed="false"><i class="fa-solid fa-star" aria-hidden="true"></i> Favoris <span class="tab-count" id="favoritesCount"></span></button>
+				</div>
+
 				<div class="panel__body" id="panelBody">
 					<section id="resultsView" aria-live="polite">
 						<div class="empty-state" id="resultsEmpty">
@@ -107,6 +93,15 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 						</div>
 					</section>
 
+					<section id="favoritesView" hidden>
+						<div class="empty-state" id="favoritesEmpty">
+							<i class="fa-regular fa-star" aria-hidden="true"></i>
+							<strong>Aucun favori</strong>
+							<p>Ouvrez un parking et touchez l'étoile pour le retrouver ici en un clic.</p>
+						</div>
+						<ul class="results" id="favoritesList"></ul>
+					</section>
+
 					<section class="details" id="searchDetailsSideBar" hidden aria-labelledby="titleParkSelected">
 						<div class="details__top">
 							<button type="button" class="icon-btn" id="backToResults" aria-label="Retour à la liste"><i class="fa-solid fa-arrow-left"></i></button>
@@ -114,12 +109,14 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 								<h2 id="titleParkSelected"></h2>
 								<p class="details__address" id="addressSelectedParking"></p>
 							</div>
+							<button type="button" class="icon-btn fav-btn" id="favoriteButton" aria-pressed="false" aria-label="Ajouter aux favoris" title="Ajouter aux favoris"><i class="fa-regular fa-star"></i></button>
 						</div>
 						<div class="details__badges" id="paymentSelectedParking"></div>
 
 						<div class="details__actions">
 							<button type="button" class="btn btn--solid" style="--clr: var(--clr-blue)" id="routeButton"><i class="fa-solid fa-route" aria-hidden="true"></i> Itinéraire</button>
-							<a class="btn" style="--clr: var(--clr-neutral)" id="externalNavLink" href="#" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> Ouvrir dans Maps</a>
+							<a class="btn" style="--clr: var(--clr-neutral)" id="externalNavLink" href="#" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> Ouvrir dans OSM</a>
+							<button type="button" class="btn" style="--clr: var(--clr-amber)" id="timerButton"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i> Minuteur</button>
 							<a class="btn btn--wide" style="--clr: var(--clr-green)" id="addVisitLink" href="addToHistory.php"><i class="fa-solid fa-plus" aria-hidden="true"></i> Ajouter à mon historique</a>
 						</div>
 

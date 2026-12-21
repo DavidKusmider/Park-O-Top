@@ -75,7 +75,7 @@ if (is_logged_in()) {
               <strong><?= e($_SESSION['VAR_profil']['firstName'] . ' ' . $_SESSION['VAR_profil']['lastName']) ?></strong>
               <span><?= e($_SESSION['VAR_profil']['email']) ?></span>
             </div>
-            <a href="./profile.php"><i class="fa-solid fa-user"></i>Profil</a>
+            <a href="./profile.php"><i class="fa-solid fa-user-gear"></i>Mon compte</a>
             <a href="./fullHistory.php"><i class="fa-solid fa-list"></i>Toutes mes visites</a>
             <a href="./form.php"><i class="fa-solid fa-life-ring"></i>Support</a>
             <a href="./aboutUs.php"><i class="fa-solid fa-people-group"></i>L'équipe</a>
@@ -98,3 +98,5 @@ if (is_logged_in()) {
   <?php endforeach; ?>
 </nav>
 <?php endif; ?>
+
+<?php if (!empty($_GET['message']) || !empty($_GET['ok'])) include __DIR__ . '/PHP/errorMessage.php'; ?>

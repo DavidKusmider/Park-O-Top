@@ -1,11 +1,19 @@
 /*
-	Home page: the map, the parking search and the side panel (results list and parking details).
-	The search and the list also work without the Google map (no key): only the markers and
-	the routes need it.
+	Home page: the map (Leaflet + OpenStreetMap, no key needed), the parking search
+	and the side panel (results, favourites and parking details).
+	Routes come from the public OSRM server (router.project-osrm.org).
 */
 
 // Colors of the 2 routes proposed (also used in the panel)
 const ROUTE_COLORS = ['#1f6feb', '#e10a0a'];
+
+// Map background: CARTO basemaps, drawn from OpenStreetMap data
+const TILES = {
+	light: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+	dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+};
+const TILES_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+const OSRM_URL = 'https://router.project-osrm.org/route/v1/driving/';
 
 const GEOLOCATION_OPTIONS = {
 	enableHighAccuracy: false, // the network position is enough to find a parking, and much faster than GPS
@@ -14,23 +22,26 @@ const GEOLOCATION_OPTIONS = {
 };
 
 let map = null;
-let directionsService = null;
+let tileLayer = null;
 let userLocation = { lat: null, lng: null };
 let userMarker = null;
 let addressMarker = null;
 
-let parkings = [];       // last search results
+let parkings = [];       // last search results (+ favourites opened from the list)
 let markers = [];        // one marker per parking (same index)
 let selectedIndex = -1;  // parking shown in the details
 let searchCenter = null; // point of the last search
-let routeRenderers = [];
+let routeLines = [];
 let routeResult = null;
+let favorites = [];      // favourite parkings of the user (PHP/favorites.php)
 
 // Search parameters (filters)
 let searchRadius = 1;
 let nbMaxResults = 10;
 
-window.initMap = initMap;
+function isLoggedIn() {
+	return Boolean(window.PARKOTOP && window.PARKOTOP.loggedIn);
+}
 
 /* ===================== Messages ===================== */
 
@@ -218,14 +229,19 @@ async function getParkingsNearAddress(address) {
 
 /* Search form of the panel */
 function searchAddressFromPanel() {
-	getParkingsNearAddress(document.getElementById('search-address-text').value);
+	const value = document.getElementById('search-address-text').value;
+	// A few words are not addresses (see JS/easter.js)
+	if (typeof easterSearch === 'function' && easterSearch(value)) {
+		return;
+	}
+	getParkingsNearAddress(value);
 }
 
 /* ===================== Results ===================== */
 
 function showResults(data) {
 	clearRoutes();
-	parkings = data;
+	parkings = data.filter((parking) => !parking.fromFavorites);
 	selectedIndex = -1;
 	parkings.forEach((parking, i) => { parking.rank = i + 1; });
 
@@ -235,7 +251,7 @@ function showResults(data) {
 		setSearchMessage(data.length + (data.length > 1 ? ' parkings trouvés' : ' parking trouvé'));
 	}
 	renderResults();
-	placeParkingMarkers();
+	placeParkingMarkers(true);
 	showView('results');
 	setSheet('');
 }
@@ -253,16 +269,17 @@ function renderResults() {
 	const list = document.getElementById('resultsList');
 	if (!list) return;
 
-	empty.hidden = parkings.length > 0;
-	block.hidden = parkings.length === 0;
-	if (parkings.length === 0) {
+	const found = parkings.filter((parking) => !parking.fromFavorites).length;
+	empty.hidden = found > 0;
+	block.hidden = found === 0;
+	if (found === 0) {
 		empty.querySelector('strong').textContent = searchCenter ? 'Aucun parking trouvé' : 'Trouvez un parking';
 		return;
 	}
-	document.getElementById('resultsCount').textContent = parkings.length + (parkings.length > 1 ? ' parkings' : ' parking');
+	document.getElementById('resultsCount').textContent = found + (found > 1 ? ' parkings' : ' parking');
 
 	const sort = document.getElementById('resultsSort').value;
-	const order = parkings.map((parking, i) => i);
+	const order = parkings.map((parking, i) => i).filter((i) => !parkings[i].fromFavorites);
 	if (sort === 'capacity') order.sort((a, b) => parkings[b].capacity - parkings[a].capacity);
 	else if (sort === 'free') order.sort((a, b) => (parkings[a].fee == 0 ? 0 : 1) - (parkings[b].fee == 0 ? 0 : 1) || a - b);
 	else order.sort((a, b) => displayedDistance(parkings[a]).meters - displayedDistance(parkings[b]).meters);
@@ -281,13 +298,20 @@ function renderResults() {
 			+ '</button>';
 		li.firstChild.addEventListener('click', () => selectParking(i));
 		li.firstChild.addEventListener('mouseenter', () => bounceMarker(i));
+		li.firstChild.addEventListener('mouseleave', () => bounceMarker(-1));
 		list.appendChild(li);
 	}
 }
 
+/* Panel views: "results", "favorites" or "details" (the tabs stay on the last list shown) */
+let lastListView = 'results';
 function showView(view) {
+	if (view !== 'details') lastListView = view;
 	document.getElementById('resultsView').hidden = (view !== 'results');
+	document.getElementById('favoritesView').hidden = (view !== 'favorites');
 	document.getElementById('searchDetailsSideBar').hidden = (view !== 'details');
+	document.getElementById('panelTabs').hidden = (view === 'details');
+	document.querySelectorAll('#panelTabs [data-tab]').forEach((tab) => tab.setAttribute('aria-pressed', String(tab.dataset.tab === lastListView)));
 	document.getElementById('panelBody').scrollTop = 0;
 }
 
@@ -300,17 +324,17 @@ async function selectParking(index) {
 	clearRoutes();
 	refreshMarkerIcons();
 	if (map) {
-		map.panTo(parking.pos);
-		if (map.getZoom() < 15) map.setZoom(16);
+		map.setView(parking.pos, Math.max(map.getZoom(), 16), { animate: true });
 	}
 
 	document.getElementById('titleParkSelected').textContent = parkingName(parking);
 	document.getElementById('paymentSelectedParking').innerHTML = paymentBadges(parking);
-	document.getElementById('capacitySelectedParking').textContent = parking.capacity + ' places';
+	document.getElementById('capacitySelectedParking').textContent = parking.capacity > 0 ? parking.capacity + ' places' : 'Inconnue';
 	const dist = displayedDistance(parking);
 	document.getElementById('distanceSelectedParking').textContent = dist.meters >= 0 ? formatDistance(dist.meters) + ' ' + dist.from : '—';
 	document.getElementById('openingHoursSelectedParking').textContent = formatOpeningHours(parking.openingHours);
-	document.getElementById('externalNavLink').href = 'https://www.google.com/maps/dir/?api=1&destination=' + parking.pos.lat + ',' + parking.pos.lng;
+	document.getElementById('externalNavLink').href = 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=%3B' + parking.pos.lat + '%2C' + parking.pos.lng;
+	updateFavoriteButton();
 	showView('details');
 	setSheet('');
 
@@ -340,12 +364,12 @@ function showAvailability(parking, index) {
 	const draw = () => {
 		if (selectedIndex !== index) return;
 		const free = parking.nbFreeSlots;
-		if (free < 0) {
-			slots.textContent = '? / ' + parking.capacity;
+		if (free < 0 || !(parking.capacity > 0)) {
+			slots.textContent = '? / ' + (parking.capacity > 0 ? parking.capacity : '?');
 			gauge.hidden = true;
 			return;
 		}
-		const ratio = parking.capacity > 0 ? free / parking.capacity : 0;
+		const ratio = free / parking.capacity;
 		slots.textContent = free + ' / ' + parking.capacity;
 		gauge.hidden = false;
 		gauge.classList.toggle('is-mid', ratio < 0.5 && ratio >= 0.2);
@@ -372,18 +396,179 @@ function backToResults() {
 	clearRoutes();
 	refreshMarkerIcons();
 	renderResults();
-	showView('results');
+	showView(lastListView);
 }
 
-/* ===================== Routes ===================== */
+/* ===================== Favourites ===================== */
+
+function samePlace(a, b) {
+	return Math.abs(a.lat - b.lat) < 1e-7 && Math.abs(a.lng - b.lng) < 1e-7;
+}
+
+function favoriteOf(parking) {
+	return favorites.find((fav) => samePlace({ lat: Number(fav.lat), lng: Number(fav.lng) }, parking.pos));
+}
+
+async function loadFavorites() {
+	if (!isLoggedIn()) {
+		renderFavorites();
+		return;
+	}
+	try {
+		const response = await fetch('./PHP/favorites.php');
+		if (response.ok) favorites = await response.json();
+	} catch (err) {
+		console.error(err);
+	}
+	renderFavorites();
+}
+
+async function postFavorite(body) {
+	const response = await fetch('./PHP/favorites.php', { method: 'POST', body: new URLSearchParams(body) });
+	const data = await response.json();
+	if (!response.ok) throw new Error(data.error || response.statusText);
+	favorites = data;
+	renderFavorites();
+	updateFavoriteButton();
+}
+
+async function toggleFavorite() {
+	const parking = parkings[selectedIndex];
+	if (!parking) return;
+	if (!isLoggedIn()) {
+		showToast('Connectez-vous pour garder vos parkings favoris.', 'info');
+		return;
+	}
+	const fav = favoriteOf(parking);
+	try {
+		if (fav) {
+			await postFavorite({ action: 'remove', id: fav.idFavorite });
+			showToast('Retiré de vos favoris.', 'info');
+		} else {
+			await postFavorite({
+				action: 'add',
+				name: parking.name || '',
+				address: parking.address ? parking.address.formatted : '',
+				lat: parking.pos.lat,
+				lng: parking.pos.lng,
+				capacity: parking.capacity || 0,
+				fee: parking.fee,
+				card: parking.paymentMethod ? parking.paymentMethod.card : -1,
+				cash: parking.paymentMethod ? parking.paymentMethod.cash : -1,
+				openingHours: parking.openingHours || ''
+			});
+			showToast('Ajouté à vos favoris.', 'success');
+		}
+	} catch (err) {
+		showToast('Favori non enregistré : ' + err.message, 'error');
+	}
+}
+
+function updateFavoriteButton() {
+	const button = document.getElementById('favoriteButton');
+	const parking = parkings[selectedIndex];
+	if (!button || !parking) return;
+	const on = Boolean(favoriteOf(parking));
+	button.setAttribute('aria-pressed', String(on));
+	button.setAttribute('aria-label', on ? 'Retirer des favoris' : 'Ajouter aux favoris');
+	button.title = button.getAttribute('aria-label');
+	button.innerHTML = '<i class="fa-' + (on ? 'solid' : 'regular') + ' fa-star"></i>';
+}
+
+function renderFavorites() {
+	const count = document.getElementById('favoritesCount');
+	const list = document.getElementById('favoritesList');
+	const empty = document.getElementById('favoritesEmpty');
+	if (!list) return;
+	count.textContent = favorites.length ? String(favorites.length) : '';
+	list.replaceChildren();
+	empty.hidden = favorites.length > 0;
+	if (!isLoggedIn()) {
+		empty.querySelector('strong').textContent = 'Vos favoris';
+		empty.querySelector('p').innerHTML = '<a href="registerLogin.php">Connectez-vous</a> pour garder vos parkings préférés à portée de main.';
+	}
+	for (const fav of favorites) {
+		const li = document.createElement('li');
+		li.innerHTML =
+			'<button type="button" class="result">'
+			+ '<span class="result__pin result__pin--fav" aria-hidden="true"><i class="fa-solid fa-star"></i></span>'
+			+ '<span class="result__main"><span class="result__name"></span><span class="result__meta"><span class="badge result__address"></span></span></span>'
+			+ '<span class="result__dist"></span>'
+			+ '</button>';
+		li.querySelector('.result__name').textContent = fav.name || 'Parking sans nom';
+		li.querySelector('.result__address').textContent = fav.address || 'Adresse inconnue';
+		if (hasUserLocation()) {
+			li.querySelector('.result__dist').innerHTML = escapeHtml(formatDistance(distMeters({ lat: Number(fav.lat), lng: Number(fav.lng) }, userLocation))) + '<small>de vous</small>';
+		}
+		li.firstChild.addEventListener('click', () => openFavorite(fav));
+		list.appendChild(li);
+	}
+}
+
+/* Show a favourite in the details (added to the map if it is not in the results) */
+function openFavorite(fav) {
+	const pos = { lat: Number(fav.lat), lng: Number(fav.lng) };
+	let index = parkings.findIndex((parking) => samePlace(parking.pos, pos));
+	if (index === -1) {
+		parkings.push({
+			name: fav.name || '',
+			pos: pos,
+			capacity: Number(fav.capacity) || 0,
+			fee: Number(fav.fee),
+			paymentMethod: { card: Number(fav.card), cash: Number(fav.cash) },
+			openingHours: fav.openingHours || 'non spécifié',
+			address: fav.address ? { formatted: fav.address } : null,
+			nbFreeSlots: -1,
+			distance: -1,
+			rank: '★',
+			fromFavorites: true
+		});
+		index = parkings.length - 1;
+		addParkingMarker(index);
+	}
+	selectParking(index);
+}
+
+/* ===================== Routes (OSRM) ===================== */
+
+function formatDuration(seconds) {
+	const minutes = Math.max(1, Math.round(seconds / 60));
+	if (minutes < 60) return minutes + ' min';
+	return Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0');
+}
+
+/* French text of an OSRM step */
+function stepText(step) {
+	const m = step.maneuver || {};
+	const road = step.name ? ' sur ' + step.name : '';
+	const directions = {
+		'left': 'à gauche', 'slight left': 'légèrement à gauche', 'sharp left': 'franchement à gauche',
+		'right': 'à droite', 'slight right': 'légèrement à droite', 'sharp right': 'franchement à droite',
+		'straight': 'tout droit', 'uturn': 'demi-tour'
+	};
+	const dir = directions[m.modifier] || '';
+	switch (m.type) {
+		case 'depart': return 'Partez' + (step.name ? ' par ' + step.name : '');
+		case 'arrive': return 'Vous êtes arrivé au parking';
+		case 'roundabout':
+		case 'rotary': return 'Au rond-point, prenez la ' + (m.exit ? (m.exit === 1 ? '1re' : m.exit + 'e') + ' sortie' : 'sortie') + road;
+		case 'exit roundabout':
+		case 'exit rotary': return 'Sortez du rond-point' + road;
+		case 'merge': return 'Insérez-vous' + (dir ? ' ' + dir : '') + road;
+		case 'on ramp': return 'Prenez la bretelle' + (dir ? ' ' + dir : '') + road;
+		case 'off ramp': return 'Prenez la sortie' + (dir ? ' ' + dir : '') + road;
+		case 'fork': return 'À l\'embranchement, restez ' + (dir || 'tout droit') + road;
+		case 'end of road': return 'Au bout de la route, tournez ' + (dir || 'tout droit') + road;
+		default:
+			if (m.modifier === 'uturn') return 'Faites demi-tour' + road;
+			if (!dir || m.modifier === 'straight' || m.type === 'new name' || m.type === 'continue') return 'Continuez ' + (dir && m.modifier !== 'straight' ? dir : 'tout droit') + road;
+			return 'Tournez ' + dir + road;
+	}
+}
 
 async function showRoutes() {
 	const parking = parkings[selectedIndex];
 	if (!parking) return;
-	if (!map) {
-		setSearchMessage('Carte indisponible : utilisez « Ouvrir dans Maps » pour l\'itinéraire.', 'error');
-		return;
-	}
 	if (!hasUserLocation()) {
 		setSearchMessage('Récupération de votre position…', 'loading');
 		await refreshUserLocation();
@@ -392,47 +577,41 @@ async function showRoutes() {
 	setSearchMessage('Calcul de l\'itinéraire…', 'loading');
 	clearRoutes();
 	try {
-		const result = await directionsService.route({
-			origin: userLocation,
-			destination: parking.pos,
-			travelMode: google.maps.TravelMode.DRIVING,
-			provideRouteAlternatives: true,
-			language: 'fr-FR'
-		});
+		const url = OSRM_URL + userLocation.lng + ',' + userLocation.lat + ';' + parking.pos.lng + ',' + parking.pos.lat
+			+ '?overview=full&geometries=geojson&steps=true&alternatives=true';
+		const response = await fetch(url);
+		const result = await response.json();
+		if (!response.ok || result.code !== 'Ok' || !result.routes.length) {
+			throw new Error(result.message || 'aucun trajet trouvé');
+		}
 		routeResult = result;
 		const count = Math.min(result.routes.length, ROUTE_COLORS.length);
-		for (let i = 0; i < count; i++) {
-			const renderer = new google.maps.DirectionsRenderer({
-				map: map,
-				directions: result,
-				routeIndex: i,
-				suppressMarkers: true,
-				preserveViewport: i > 0,
-				polylineOptions: { strokeColor: ROUTE_COLORS[i], strokeWeight: i === 0 ? 7 : 5, strokeOpacity: i === 0 ? 0.95 : 0.6 }
-			});
-			routeRenderers.push(renderer);
+		for (let i = count - 1; i >= 0; i--) { // the first route is drawn last, on top
+			const latlngs = result.routes[i].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+			routeLines[i] = map ? L.polyline(latlngs, { color: ROUTE_COLORS[i], weight: 6, opacity: 0.9 }).addTo(map) : null;
 		}
 		renderRouteChoices();
 		selectRoute(0);
+		if (map && routeLines[0]) map.fitBounds(routeLines[0].getBounds(), fitOptions());
 		setSearchMessage('');
 	} catch (e) {
-		setSearchMessage('L\'itinéraire n\'a pas pu être calculé (' + e.message + ')', 'error');
+		setSearchMessage('L\'itinéraire n\'a pas pu être calculé (' + e.message + '). Essayez « Ouvrir dans OSM ».', 'error');
 	}
 }
 
 function renderRouteChoices() {
 	const list = document.getElementById('routesList');
 	list.replaceChildren();
-	routeRenderers.forEach((renderer, i) => {
-		const leg = routeResult.routes[i].legs[0];
+	routeResult.routes.slice(0, ROUTE_COLORS.length).forEach((route, i) => {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.className = 'route';
 		button.style.setProperty('--route-clr', ROUTE_COLORS[i]);
 		button.setAttribute('aria-pressed', 'false');
 		button.innerHTML = '<span class="route__dot" aria-hidden="true"></span><strong></strong><span></span>';
-		button.querySelector('strong').textContent = leg.duration.text;
-		button.querySelector('span:last-child').textContent = leg.distance.text + (routeResult.routes[i].summary ? ' · par ' + routeResult.routes[i].summary : '');
+		button.querySelector('strong').textContent = formatDuration(route.duration);
+		const summary = route.legs[0] && route.legs[0].summary;
+		button.querySelector('span:last-child').textContent = formatDistance(route.distance) + (summary ? ' · par ' + summary : '');
 		button.addEventListener('click', () => selectRoute(i));
 		list.appendChild(button);
 	});
@@ -441,9 +620,10 @@ function renderRouteChoices() {
 
 /* Keep the chosen route in front and list its steps */
 function selectRoute(index) {
-	routeRenderers.forEach((renderer, i) => {
-		renderer.setOptions({ polylineOptions: { strokeColor: ROUTE_COLORS[i], strokeWeight: i === index ? 7 : 5, strokeOpacity: i === index ? 0.95 : 0.35, zIndex: i === index ? 2 : 1 } });
-		renderer.setDirections(routeResult); // redraw with the new options
+	routeLines.forEach((line, i) => {
+		if (!line) return;
+		line.setStyle({ weight: i === index ? 7 : 5, opacity: i === index ? 0.95 : 0.4 });
+		if (i === index) line.bringToFront();
 	});
 	document.querySelectorAll('#routesList .route').forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
 
@@ -452,17 +632,17 @@ function selectRoute(index) {
 	for (const step of routeResult.routes[index].legs[0].steps) {
 		const li = document.createElement('li');
 		const text = document.createElement('span');
-		text.innerHTML = step.instructions; // HTML written by the Google Directions API
+		text.textContent = stepText(step);
 		const distance = document.createElement('span');
-		distance.textContent = step.distance.text;
+		distance.textContent = step.distance > 0 ? formatDistance(step.distance) : '';
 		li.append(text, distance);
 		steps.appendChild(li);
 	}
 }
 
 function clearRoutes() {
-	routeRenderers.forEach((renderer) => renderer.setMap(null));
-	routeRenderers = [];
+	routeLines.forEach((line) => { if (line) line.remove(); });
+	routeLines = [];
 	routeResult = null;
 	const box = document.getElementById('routeBox');
 	if (box) {
@@ -476,92 +656,83 @@ function clearRoutes() {
 
 /* Parking pin: a rounded "road sign" with the result number (red when selected) */
 function pinIcon(rank, selected) {
-	const fill = selected ? '#e10a0a' : '#101217';
-	const size = selected ? 44 : 34;
-	const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="34" height="42" viewBox="0 0 34 42">'
-		+ '<path d="M7 1h20a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6h-6l-4 7-4-7H7a6 6 0 0 1-6-6V7a6 6 0 0 1 6-6z" fill="' + fill + '" stroke="#fff" stroke-width="2"/>'
-		+ '<rect x="7" y="27" width="20" height="2.5" rx="1" fill="' + (selected ? '#fff' : '#e10a0a') + '"/>'
-		+ '<text x="17" y="22" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="15" fill="#fff">' + rank + '</text></svg>';
-	return {
-		url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
-		scaledSize: new google.maps.Size(size, size * 42 / 34),
-		anchor: new google.maps.Point(size / 2, size * 42 / 34)
-	};
+	return L.divIcon({
+		className: 'pin' + (selected ? ' is-selected' : ''),
+		html: '<span class="pin__body">' + escapeHtml(String(rank)) + '</span>',
+		iconSize: selected ? [40, 50] : [32, 40],
+		iconAnchor: selected ? [20, 50] : [16, 40]
+	});
 }
 
-function placeParkingMarkers() {
-	markers.forEach((marker) => marker.setMap(null));
+function addParkingMarker(index) {
+	if (!map) return;
+	const parking = parkings[index];
+	const marker = L.marker(parking.pos, { icon: pinIcon(parking.rank, false), title: parkingName(parking), riseOnHover: true, keyboard: true })
+		.on('click', () => selectParking(index))
+		.addTo(map);
+	markers[index] = marker;
+}
+
+function placeParkingMarkers(fit) {
+	markers.forEach((marker) => marker && marker.remove());
 	markers = [];
 	if (!map) return;
-	const bounds = new google.maps.LatLngBounds();
-	parkings.forEach((parking, i) => {
-		const marker = new google.maps.Marker({
-			position: parking.pos,
-			map: map,
-			title: parkingName(parking),
-			icon: pinIcon(parking.rank, false),
-			zIndex: 10
-		});
-		marker.addListener('click', () => selectParking(i));
-		markers.push(marker);
-		bounds.extend(parking.pos);
-	});
-	if (searchCenter && searchCenter.lat != null) bounds.extend(searchCenter);
-	if (parkings.length > 0) {
-		map.fitBounds(bounds, panelPadding());
-		google.maps.event.addListenerOnce(map, 'idle', () => { if (map.getZoom() > 17) map.setZoom(17); });
+	parkings.forEach((parking, i) => addParkingMarker(i));
+	if (fit && parkings.length > 0) {
+		const points = parkings.map((parking) => parking.pos);
+		if (searchCenter && searchCenter.lat != null) points.push(searchCenter);
+		map.fitBounds(L.latLngBounds(points), Object.assign({ maxZoom: 17 }, fitOptions()));
 	}
 }
 
 /* Keep the markers out from under the panel */
-function panelPadding() {
+function fitOptions() {
 	const mobile = window.matchMedia('(max-width: 820px)').matches;
 	const panel = document.getElementById('sideBarContent');
 	return mobile
-		? { top: 60, left: 40, right: 40, bottom: (panel ? panel.offsetHeight : 0) + 30 }
-		: { top: 70, right: 60, bottom: 60, left: (panel ? panel.offsetWidth : 0) + 60 };
+		? { paddingTopLeft: [30, 60], paddingBottomRight: [30, (panel ? panel.offsetHeight : 0) + 30] }
+		: { paddingTopLeft: [(panel ? panel.offsetWidth : 0) + 60, 70], paddingBottomRight: [60, 60] };
 }
 
 function refreshMarkerIcons() {
 	markers.forEach((marker, i) => {
+		if (!marker) return;
 		marker.setIcon(pinIcon(parkings[i].rank, i === selectedIndex));
-		marker.setZIndex(i === selectedIndex ? 100 : 10);
+		marker.setZIndexOffset(i === selectedIndex ? 1000 : 0);
 	});
 }
 
+/* Highlight the marker of the result under the mouse (-1: none) */
 function bounceMarker(index) {
-	const marker = markers[index];
-	if (!marker) return;
-	marker.setAnimation(google.maps.Animation.BOUNCE);
-	setTimeout(() => marker.setAnimation(null), 700);
+	markers.forEach((marker, i) => {
+		const element = marker && marker.getElement();
+		if (element) element.classList.toggle('is-hover', i === index);
+	});
 }
 
 function placeUserMarker() {
 	if (!map || !hasUserLocation()) return;
-	if (userMarker) userMarker.setMap(null);
-	userMarker = new google.maps.Marker({
-		position: userLocation,
-		map: map,
+	if (userMarker) userMarker.remove();
+	userMarker = L.marker(userLocation, {
+		icon: L.divIcon({ className: 'user-dot', html: '<span></span>', iconSize: [22, 22], iconAnchor: [11, 11] }),
 		title: 'Ma position',
-		zIndex: 200,
-		icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: '#1f6feb', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3 }
-	});
+		zIndexOffset: 2000,
+		keyboard: false
+	}).addTo(map);
 }
 
 function placeAddressMarker(coord, address) {
 	removeAddressMarker();
 	if (!map) return;
-	addressMarker = new google.maps.Marker({
-		position: { lat: coord.lat, lng: coord.lng },
-		map: map,
+	addressMarker = L.marker([coord.lat, coord.lng], {
+		icon: L.divIcon({ className: 'place-pin', html: '<i class="fa-solid fa-location-dot"></i>', iconSize: [30, 36], iconAnchor: [15, 34] }),
 		title: address,
-		zIndex: 150,
-		icon: { path: 'M12 0C7 0 3 4 3 9c0 6.6 9 15 9 15s9-8.4 9-15c0-5-4-9-9-9zm0 12.5A3.5 3.5 0 1 1 12 5.5a3.5 3.5 0 0 1 0 7z', fillColor: '#6e4ce0', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 1.5, scale: 1.6, anchor: new google.maps.Point(12, 24) }
-	});
+		zIndexOffset: 1500
+	}).addTo(map);
 }
 
 function removeAddressMarker() {
-	if (addressMarker) addressMarker.setMap(null);
+	if (addressMarker) addressMarker.remove();
 	addressMarker = null;
 }
 
@@ -569,72 +740,48 @@ function removeAddressMarker() {
 async function addLocationToMap() {
 	await refreshUserLocation();
 	if (map && hasUserLocation()) {
-		map.panTo(userLocation);
-		map.setZoom(15);
+		map.setView(userLocation, 15);
 	}
 }
 
-function createMapButton(action, text, title, icon, iconOnly = false) {
-	const button = document.createElement('button');
-	button.className = 'btn btn--solid map-control';
-	button.type = 'button';
-	button.title = title;
-	button.setAttribute('aria-label', title);
-	button.innerHTML = '<i class="fa-solid ' + icon + '" aria-hidden="true"></i>';
-	if (!iconOnly) button.append(' ' + text);
-	button.addEventListener('click', action);
-	return button;
-}
-
-/* Dark map when the site is dark (called by theme.js) */
-const DARK_MAP_STYLE = [
-	{ elementType: 'geometry', stylers: [{ color: '#1b1e24' }] },
-	{ elementType: 'labels.text.fill', stylers: [{ color: '#a3a9b5' }] },
-	{ elementType: 'labels.text.stroke', stylers: [{ color: '#111317' }] },
-	{ featureType: 'poi', stylers: [{ visibility: 'off' }] },
-	{ featureType: 'road', elementType: 'geometry', stylers: [{ color: '#2c313b' }] },
-	{ featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#3a414d' }] },
-	{ featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0c1622' }] },
-	{ featureType: 'transit', stylers: [{ visibility: 'off' }] }
-];
-const LIGHT_MAP_STYLE = [
-	{ featureType: 'poi', elementType: 'labels', stylers: [{ visibility: 'off' }] },
-	{ featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] }
-];
+/* Map background follows the site theme (called by theme.js) */
 function switchMapTheme(theme) {
-	if (map) map.setOptions({ styles: theme === 'dark' ? DARK_MAP_STYLE : LIGHT_MAP_STYLE });
+	if (tileLayer) tileLayer.setUrl(theme === 'dark' ? TILES.dark : TILES.light);
 }
 
-/*
-	Called by the Google Maps script once it is loaded
-*/
 function initMap() {
-	map = new google.maps.Map(document.getElementById('map'), {
-		center: { lat: 46.6, lng: 2.4 }, // France
-		zoom: 6,
-		clickableIcons: false,
-		streetViewControl: false,
-		mapTypeControl: false,
-		fullscreenControl: false,
-		zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM },
-		styles: (typeof currentTheme === 'function' && currentTheme() === 'dark') ? DARK_MAP_STYLE : LIGHT_MAP_STYLE
+	const element = document.getElementById('map');
+	if (!element || typeof L === 'undefined') return;
+	map = L.map(element, { zoomControl: false, attributionControl: true }).setView([46.6, 2.4], 6); // France
+	const dark = typeof currentTheme === 'function' && currentTheme() === 'dark';
+	tileLayer = L.tileLayer(dark ? TILES.dark : TILES.light, {
+		attribution: TILES_ATTRIBUTION,
+		subdomains: 'abcd',
+		maxZoom: 19,
+		detectRetina: true
+	}).addTo(map);
+	map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+	L.control.zoom({ position: 'bottomright', zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(map);
+
+	// "Locate me" button on the map
+	const Locate = L.Control.extend({
+		options: { position: 'bottomright' },
+		onAdd() {
+			const button = L.DomUtil.create('button', 'btn btn--solid btn--icon map-control');
+			button.type = 'button';
+			button.title = 'Centrer la carte sur ma position';
+			button.setAttribute('aria-label', button.title);
+			button.innerHTML = '<i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i>';
+			L.DomEvent.disableClickPropagation(button);
+			L.DomEvent.on(button, 'click', addLocationToMap);
+			return button;
+		}
 	});
-	directionsService = new google.maps.DirectionsService();
-
-	const locate = document.createElement('div');
-	locate.appendChild(createMapButton(addLocationToMap, '', 'Centrer la carte sur ma position', 'fa-location-crosshairs', true));
-	map.controls[google.maps.ControlPosition.RIGHT_BOTTOM].push(locate);
-
-	// Results found before the map was ready
-	if (parkings.length) placeParkingMarkers();
-	startPendingSearch();
+	new Locate().addTo(map);
 }
 
 /* Address typed in the header search bar of another page (index.php?q=...) */
-let pendingSearchDone = false;
 function startPendingSearch() {
-	if (pendingSearchDone) return;
-	pendingSearchDone = true;
 	if (window.pendingAddressSearch) {
 		getParkingsNearAddress(window.pendingAddressSearch);
 	}
@@ -645,11 +792,20 @@ function startPendingSearch() {
 window.addEventListener('DOMContentLoaded', () => {
 	const sort = document.getElementById('resultsSort');
 	if (!sort) return;
+	initMap();
 	sort.addEventListener('change', renderResults);
 	document.getElementById('backToResults').addEventListener('click', backToResults);
 	document.getElementById('routeButton').addEventListener('click', showRoutes);
+	document.getElementById('favoriteButton').addEventListener('click', toggleFavorite);
+	document.getElementById('timerButton').addEventListener('click', () => {
+		const parking = parkings[selectedIndex];
+		if (typeof openTimerDialog === 'function') openTimerDialog(parking ? parkingName(parking) : '');
+	});
+	document.querySelectorAll('#panelTabs [data-tab]').forEach((tab) => {
+		tab.addEventListener('click', () => showView(tab.dataset.tab));
+	});
 
-	// Filters summary ("1 km · 10 parkings")
+	// Filters summary ("1 km · 10 max")
 	const radius = document.getElementById('distanceSlider');
 	const max = document.getElementById('nbMaxSlider');
 	const summary = () => {
@@ -659,6 +815,6 @@ window.addEventListener('DOMContentLoaded', () => {
 	max.addEventListener('input', summary);
 	summary();
 
-	// No map key: the search still works (list only)
-	if (!window.mapsExpected) startPendingSearch();
+	loadFavorites();
+	startPendingSearch();
 });

@@ -104,17 +104,27 @@ switch ($data) {
 	// Every visit, most recent first
 	case 'allVisitsFull':
 		$stmt = db_query(
-			'SELECT v.dateVisited, v.expenses, p.name, a.houseNumber, a.street, a.city, a.country, a.postalCode
+			'SELECT v.idVisite, v.dateVisited, v.expenses, p.name, a.houseNumber, a.street, a.city, a.country, a.postalCode
 			 FROM ParkingVisite v JOIN Parking p ON p.idParking = v.idParking JOIN Addresses a ON a.idAddress = p.idAddress
 			 WHERE v.idUser = ? ORDER BY v.dateVisited DESC, v.idVisite DESC',
 			'i', [$idUser]
 		);
 		$result = [];
 		foreach ($stmt->get_result() as $row) {
+			$row['idVisite'] = (int) $row['idVisite'];
 			$row['expenses'] = money($row['expenses']);
 			$result[] = $row;
 		}
 		json_response($result);
+
+	// Monthly budget and what was spent this month
+	case 'budget':
+		$budget = db_query('SELECT budget FROM Users WHERE idUser = ?', 'i', [$idUser])->get_result()->fetch_row()[0] ?? null;
+		$spent = db_query(
+			'SELECT COALESCE(SUM(expenses), 0) FROM ParkingVisite WHERE idUser = ? AND dateVisited BETWEEN ? AND ?',
+			'iss', [$idUser, date('Y-m-01'), date('Y-m-t')]
+		)->get_result()->fetch_row()[0];
+		json_response(['budget' => $budget === null ? null : money($budget), 'spent' => money($spent)]);
 
 	// Visits grouped by parking
 	case 'allVisits':

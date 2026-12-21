@@ -9,5 +9,5 @@ if (ini_get('session.use_cookies')) {
 }
 session_destroy();
 
-header('Location: ../registerLogin.php?message=' . urlencode('Vous vous êtes déconnecté'));
+header('Location: ../registerLogin.php?ok=' . urlencode('Vous êtes déconnecté. À bientôt !'));
 exit;

@@ -16,5 +16,8 @@
 <!-- Design system: tokens (theme.css) then components and pages (app.css) -->
 <link rel="stylesheet" href="./assets/css/theme.css" />
 <link rel="stylesheet" href="./assets/css/app.css" />
+<script>window.PARKOTOP = { loggedIn: <?= is_logged_in() ? 'true' : 'false' ?> };</script>
 <script src="./JS/theme.js" defer></script>
+<script src="./JS/timer.js" defer></script>
+<script src="./JS/easter.js" defer></script>
 <link rel="icon" type="image/png" href="./assets/img/logo3.png" />

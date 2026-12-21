@@ -102,3 +102,16 @@ function showToast(text, type = 'info') {
 	box.appendChild(toast);
 	setTimeout(close, type === 'error' ? 8000 : 4000);
 }
+
+/* Any button with data-dialog-close closes its <dialog>; a click on the backdrop too */
+document.addEventListener('click', (event) => {
+	const closer = event.target.closest('[data-dialog-close]');
+	if (closer) {
+		const dialog = closer.closest('dialog');
+		if (dialog) dialog.close();
+		return;
+	}
+	if (event.target instanceof HTMLDialogElement && event.target.classList.contains('dialog')) {
+		event.target.close();
+	}
+});

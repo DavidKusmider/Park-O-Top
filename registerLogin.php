@@ -19,13 +19,6 @@ $showRegister = ($_GET['form'] ?? '') === 'Register';
     <body>
         <?php include_once("Header.php"); ?>
 
-        <?php
-            if (!empty($_GET["message"])) {
-                $error_msg = $_GET["message"];
-                include("PHP/errorMessage.php");
-            }
-        ?>
-
         <main id="main" class="container">
             <div class="auth<?= $showRegister ? ' right-panel-active' : '' ?>" id="container">
 

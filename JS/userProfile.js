@@ -142,3 +142,71 @@ document.addEventListener("DOMContentLoaded", () => {
         chip.addEventListener("click", () => setPeriod(chip.dataset.period));
     });
 });
+/* ===================== Monthly budget ===================== */
+
+const euro = (value) => Number(value).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+
+async function loadBudget() {
+	const card = document.getElementById("budgetCard");
+	if (!card) return;
+	try {
+		const response = await fetch("./PHP/queryMysqliReadOnly.php?data=budget");
+		if (!response.ok) throw new Error(response.statusText);
+		showBudget(await response.json());
+	} catch (err) {
+		console.error(err);
+		document.getElementById("budgetSpent").textContent = "—";
+	}
+}
+
+function showBudget({ budget, spent }) {
+	const gauge = document.getElementById("budgetGauge");
+	const hint = document.getElementById("budgetHint");
+	document.getElementById("budgetSpent").textContent = euro(spent);
+	document.querySelector("#budgetEdit span").textContent = budget === null ? "Définir un budget" : "Modifier";
+	document.getElementById("budgetInput").value = budget === null ? "" : budget;
+	document.getElementById("budgetRemove").hidden = budget === null;
+	if (budget === null) {
+		document.getElementById("budgetOf").textContent = "dépensés ce mois-ci";
+		gauge.hidden = true;
+		hint.textContent = "Fixez un budget mensuel pour suivre vos dépenses de stationnement.";
+		return;
+	}
+	const ratio = spent / budget;
+	document.getElementById("budgetOf").textContent = "sur " + euro(budget);
+	gauge.hidden = false;
+	gauge.classList.toggle("is-mid", ratio >= 0.75 && ratio < 1);
+	gauge.classList.toggle("is-low", ratio >= 1);
+	requestAnimationFrame(() => { gauge.firstElementChild.style.width = Math.min(100, Math.round(ratio * 100)) + "%"; });
+	hint.textContent = ratio >= 1
+		? "Budget dépassé de " + euro(spent - budget) + "."
+		: "Il vous reste " + euro(budget - spent) + " ce mois-ci (" + Math.round(ratio * 100) + " % utilisé).";
+}
+
+async function saveBudget(value) {
+	const body = new URLSearchParams({ action: "budget", ajax: "1", budget: value });
+	const response = await fetch("./PHP/account.php", { method: "POST", body });
+	const data = await response.json().catch(() => ({}));
+	if (!response.ok) {
+		showToast(data.error || "Budget non enregistré.", "error");
+		return;
+	}
+	showToast(data.message, "success");
+	document.getElementById("budgetForm").hidden = true;
+	loadBudget();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+	const form = document.getElementById("budgetForm");
+	if (!form) return;
+	document.getElementById("budgetEdit").addEventListener("click", () => {
+		form.hidden = !form.hidden;
+		if (!form.hidden) document.getElementById("budgetInput").focus();
+	});
+	form.addEventListener("submit", (event) => {
+		event.preventDefault();
+		saveBudget(document.getElementById("budgetInput").value);
+	});
+	document.getElementById("budgetRemove").addEventListener("click", () => saveBudget(""));
+	loadBudget();
+});

@@ -32,6 +32,7 @@ function db(): mysqli {
 				env('MYSQL_DATABASE', 'usersdata')
 			);
 			$link->set_charset('utf8mb4');
+			migrate_schema($link);
 		} catch (mysqli_sql_exception $e) {
 			error_log('Database connection failed: ' . $e->getMessage());
 			http_response_code(503);
@@ -39,6 +40,30 @@ function db(): mysqli {
 		}
 	}
 	return $link;
+}
+
+/*
+	Bring an existing database up to date (new databases already get it from data/init.sql).
+	A flag file avoids checking on every request.
+*/
+const SCHEMA_VERSION = 2;
+
+function migrate_schema(mysqli $link): void {
+	$flag = rtrim(env('STORAGE_DIR', '/var/www/storage'), '/') . '/schema-version';
+	if (is_file($flag) && (int) file_get_contents($flag) >= SCHEMA_VERSION) {
+		return;
+	}
+	$hasFavorites = $link->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Favorites'")->fetch_row()[0] > 0;
+	$hasBudget = $link->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Users' AND COLUMN_NAME = 'budget'")->fetch_row()[0] > 0;
+	if (!$hasFavorites || !$hasBudget) {
+		$sql = file_get_contents(dirname(__DIR__) . '/data/migrations/002_favorites_budget.sql');
+		foreach (array_filter(array_map('trim', explode(';', preg_replace('/^--.*$/m', '', $sql)))) as $statement) {
+			if (stripos($statement, 'CREATE TABLE') === 0 && $hasFavorites) continue;
+			if (stripos($statement, 'ALTER TABLE') === 0 && $hasBudget) continue;
+			$link->query($statement);
+		}
+	}
+	@file_put_contents($flag, (string) SCHEMA_VERSION);
 }
 
 /*

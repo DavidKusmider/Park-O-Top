@@ -22,7 +22,28 @@ $pageTitle = 'Historique';
         </section>
 
         <main id="main" class="container page">
-            <div class="card" id="navProfileTime">
+            <section class="card budget" id="budgetCard" aria-labelledby="budgetTitle">
+                <div class="budget__head">
+                    <div>
+                        <span class="eyebrow">Budget de <?= ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][(int) date('n') - 1] ?></span>
+                        <h2 id="budgetTitle"><span id="budgetSpent"><span class="skeleton">00,00 €</span></span> <small class="muted" id="budgetOf"></small></h2>
+                    </div>
+                    <button type="button" class="btn btn--sm" style="--clr: var(--clr-violet)" id="budgetEdit"><i class="fa-solid fa-sliders" aria-hidden="true"></i> <span>Définir un budget</span></button>
+                </div>
+                <div class="gauge gauge--lg" id="budgetGauge" hidden><span></span></div>
+                <p class="muted budget__hint" id="budgetHint"></p>
+                <form class="budget__form" id="budgetForm" hidden>
+                    <label for="budgetInput" class="visually-hidden">Budget mensuel en euros</label>
+                    <div class="affix">
+                        <input class="input" type="number" id="budgetInput" min="1" max="99999" step="1" placeholder="Ex. 60">
+                        <span class="affix__end">€ / mois</span>
+                    </div>
+                    <button type="submit" class="btn btn--sm btn--solid" style="--clr: var(--clr-violet)">Enregistrer</button>
+                    <button type="button" class="btn btn--sm" style="--clr: var(--clr-neutral)" id="budgetRemove">Retirer</button>
+                </form>
+            </section>
+
+            <div class="card" id="navProfileTime" style="margin-top: var(--space-5);">
                 <div class="date-range">
                     <div class="field">
                         <label for="Start_date">Du</label>

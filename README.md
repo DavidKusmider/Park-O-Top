@@ -24,10 +24,11 @@ All keys and passwords are read from environment variables. Nothing secret is st
 
 1. Copy the example file: `cp .env.example .env` (`.env` is ignored by git).
 2. Fill in the values:
-   - `GOOGLE_MAPS_API_KEY`: Google Maps JavaScript API key, from https://console.cloud.google.com/google/maps-apis (restrict it to your domain).
    - `OPENCAGE_API_KEY`: OpenCage Geocoding key, from https://opencagedata.com/dashboard (used by the server only).
    - `SMTP_*` and `CONTACT_RECIPIENT`: optional, to receive the contact form by email (Gmail app password: https://myaccount.google.com/apppasswords).
    - `MYSQL_*`: database passwords of your choice.
+
+The map needs no key: it uses OpenStreetMap data through Leaflet, CARTO map tiles and the public OSRM routing server. These free services are for light use; for heavy traffic, host your own tiles and OSRM server.
 
 Demo account (created on the first start of the database): `demo@parkotop.fr` / `Demo1234!`
 

@@ -1,56 +1,63 @@
-<?php session_start();
+<?php
+require_once __DIR__ . '/config.php';
 
-// Vérifier que les champs ne sont pas vides. 
-if(!isset($_POST['email']) || empty($_POST['email']) || !isset($_POST['passwd']) || empty($_POST['passwd']) ){
-	// Redirection vers connexion.php
-	header('location:../registerLogin.php?message=Vous devez remplir les 2 champs pour vous connecter');
+function back_to_login(string $message): void {
+	header('Location: ../registerLogin.php?message=' . urlencode($message));
 	exit;
 }
 
-if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit'])){
+require_post_form('../registerLogin.php');
 
-	
-	// Connect to database
-	$host = 'db';
-	$user = 'MYSQL_USER';
-	$pass = 'MYSQL_ROOT_PASSWORD';
-	$database = 'usersdata';
+// Limits: 5 failed logins per account and per address, 20 per address, in 15 minutes
+const LOGIN_WINDOW = 15 * 60;
 
-	$link = mysqli_connect($host,'root', $pass, $database);
+$email = trim($_POST['email'] ?? '');
+$passwd = $_POST['passwd'] ?? '';
 
-	// Check connection
-	if (!$link) {
-		die("Erreur de connexion à la base de données : " . mysqli_connect_error());
-	}
+if ($email === '' || $passwd === '') {
+	back_to_login('Vous devez remplir les 2 champs pour vous connecter');
+}
 
-	
-	// Si tout est correcte création de variables simplifiées et sécurisées.
-	$identifiant = $_POST['email'];
-	$passwd = $_POST['passwd'];	
+// Keep the email to prefill the form if the login fails
+$_SESSION['loginEmail'] = mb_substr($email, 0, 100);
 
-	// verification Identifiant et mdp
+$accountBucket = 'login:account:' . mb_strtolower($email) . ':' . client_ip();
+$ipBucket = 'login:ip:' . client_ip();
+$wait = max(throttle_wait($accountBucket, 5), throttle_wait($ipBucket, 20));
+if ($wait > 0) {
+	back_to_login(wait_message($wait, 'Trop de tentatives de connexion'));
+}
 
-	if($resultSQL = mysqli_query($link,"SELECT lastName, firstName, passwd, email FROM Users;")) {
-		while($tab = mysqli_fetch_assoc($resultSQL)){
-			if($identifiant == $tab["email"] &&  password_verify($passwd, $tab["passwd"])) {
-				$VAR_profil = array();
-				// Remplir les informations de la session
-				$VAR_profil['lastName'] = $tab["lastName"];
-				$VAR_profil['firstName'] = $tab["firstName"];
-				$VAR_profil['passwd'] = $tab["passwd"];
-				$VAR_profil['email'] = $tab["email"];
+$stmt = db_query('SELECT idUser, lastName, firstName, email, passwd FROM Users WHERE email = ?', 's', [$email]);
+$user = $stmt->get_result()->fetch_assoc();
 
-				$_SESSION["VAR_profil"] = $VAR_profil;
-				mysqli_free_result($resultSQL);
-				// Redirection vers la page d'accueil
-				header('location:../index.php?message=Connecté'); //Remplacé index par profile.php
-				exit;
-			}
-		}
-		mysqli_free_result($resultSQL);
-		header('location:../registerLogin.php?message=Le mail et/ou le mot de passe ne sont pas bons');
-		exit;
-	}	
-} 
-	
-?>
+// Same work when the account doesn't exist, so the answer time doesn't tell which emails have an account
+$hash = $user['passwd'] ?? '$2y$10$usesomesillystringforsaltuJ5hp9dbXc3S4D8UVeSQHgOzi6Q7K2';
+$valid = password_verify($passwd, $hash) && $user;
+
+if (!$valid) {
+	throttle_hit($accountBucket, LOGIN_WINDOW);
+	throttle_hit($ipBucket, LOGIN_WINDOW);
+	back_to_login('Le mail et/ou le mot de passe ne sont pas bons');
+}
+throttle_clear($accountBucket);
+
+// Old hashes (bcrypt) are replaced by the current algorithm while the password is known
+if (password_needs_rehash($user['passwd'], password_algo())) {
+	db_query('UPDATE Users SET passwd = ? WHERE idUser = ?', 'si', [hash_password($passwd), $user['idUser']]);
+}
+
+// New session id after login (prevents session fixation)
+session_regenerate_id(true);
+unset($_SESSION['loginEmail'], $_SESSION['csrfToken'], $_SESSION['sessionExpired']); // new CSRF token for the new session
+
+// The password hash is never stored in the session
+$_SESSION['VAR_profil'] = [
+	'idUser' => (int) $user['idUser'],
+	'lastName' => $user['lastName'],
+	'firstName' => $user['firstName'],
+	'email' => $user['email'],
+];
+
+header('Location: ../index.php?message=' . urlencode('Connecté'));
+exit;

@@ -1,22 +1,22 @@
-<?php session_start();
+<?php
+/*
+	Light / dark theme, kept in the session.
+	GET ?action=get -> "dark" or "light"
+	POST action=set&value=dark|light
+*/
+require_once __DIR__ . '/config.php';
 
-if($_SERVER['REQUEST_METHOD'] == 'GET' && isset($_GET["action"])){
-	$action = $_GET["action"];
-	if($action == "switch") {
-		if(!isset($_SESSION["darkModeOn"])) {
-			$_SESSION["darkModeOn"] = true;
-			exit;
-		}
-		if(is_bool($_SESSION["darkModeOn"]))
-			$_SESSION["darkModeOn"] = !$_SESSION["darkModeOn"];
-	} else if($action == "get") {
-		if(isset($_SESSION["darkModeOn"]) && $_SESSION["darkModeOn"] == true) {
-			echo "dark";
-		} else {
-			echo "light";
-		}
-	}
+$action = $_REQUEST['action'] ?? '';
+
+if ($action === 'set') {
+	require_post_api();
+	$_SESSION['darkModeOn'] = (($_POST['value'] ?? '') === 'dark');
+	json_response(['theme' => $_SESSION['darkModeOn'] ? 'dark' : 'light']);
 }
-exit;
 
-?>
+if ($action === 'get') {
+	echo !empty($_SESSION['darkModeOn']) ? 'dark' : 'light';
+	exit;
+}
+
+json_response(['error' => 'Action inconnue'], 400);

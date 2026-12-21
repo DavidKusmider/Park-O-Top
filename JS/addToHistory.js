@@ -1,169 +1,78 @@
-let currentParking = null;
-let popup = null;
 /*
-	Get the user id of the current connected user from the database
+	Add the selected parking visit to the history of the logged in user.
+	The server creates the address and the parking if needed (PHP/addVisit.php).
 */
 
-function getUserId(){
-	let url  = "./PHP/queryMysqliReadOnly.php?data=idUser";
-	return fetch(url).then(function(response) {
-        if(response.status >= 200 && response.status < 300) {
-            return response.text();
-        }
-        throw new Error(response.statusText);
-    })
-    .then(function(response) {
-        if(response == ""){
-            alert("Vous n'êtes pas connecté");
-			throw new Error("Connection required");
-        } else{
-            return parseInt(response);
-        }
-    }).catch((err) => {
-		throw err;
-	});
+/*
+	Show an error message (or clear it with an empty text)
+*/
+function showInfo(text, isError = true) {
+	const infoBox = document.getElementById('infoBox');
+	infoBox.className = text === "" ? "" : (isError ? "alert alert--error" : "alert alert--success");
+	infoBox.textContent = text;
 }
 
 /*
-	Add the given address in the database if it doesn't exist and return its id
+	Read the position of the selected parking from the session
 */
-/*
-houseNumber "h"
-street = "s"
-city = "i"
-country = "o"
-postalCode = "p"
-lat = "a"
-lng = "n"
-*/
-
-async function addOrGetAddress(houseNumber, street, city, country, postalCode, lat, lng){
-	let url  = "./PHP/addAddress.php?h="+houseNumber+"&s="+street+"&i="+city+"&o="+country+"&p="+postalCode+"&a="+lat+"&n="+lng;
-	return fetch(url).then(function(response) {
-		if(response.status >= 200 && response.status < 300) {
-			return response.text();
-        }
-        throw new Error(response.statusText);
-    }).then(function(response) {
-        if(response !=""){
-            return parseInt(response);
-        } else {
-			throw Error("Address id could not be fetched");
-		}
-    }).catch((err) => {
-		throw err;
-	});
-}
-
-
-/*
-	Add the given parking in the database if it doesn't exist and return its id
-*/
-
-/*
-idAddress = "i"/
-name = "n"
-*/
-
-async function addOrGetParking(idAddress, parkingName){
-	let url  = "./PHP/addParking.php?i="+idAddress+"&n="+parkingName;
-	return fetch(url).then(function(response) {
-		if(response.status >= 200 && response.status < 300) {
-			return response.text();
-        }
-        throw new Error(response.statusText);
-    })
-	.then(function(response) {
-        if(response !=""){
-            return parseInt(response);
-        } else {
-			throw Error("Parking id could not be fetched");
-		}
-    }).catch((err) => {
-		throw err;
-	});
-}
-
-
-/*
-	Add the given parking visite in the database if it doesn't exist and return its id
-*/
-
-/*
-idUser = "u"
-idParking = "p"
-dateVisited = "d"
-expenses = "e"
-*/
-
-async function addParkingVisite(idUser, idParking, dateVisited, expenses){
-	let url  = "./PHP/addParkingVisited.php?u="+idUser+"&p="+idParking+"&d="+dateVisited+"&e="+expenses;
-	return fetch(url).then(function(response) {
-        if(response.status >= 200 && response.status < 300) {
-            return response.text();
-        }
-        throw new Error(response.statusText);
-    })
-    .then(function(response) {
-        if(response == ""){
-            return true;
-        } else{
-			return false;
-		}
-    });
+async function getCurrentParkingFromSession() {
+	const response = await fetch("./PHP/getCurrentParkingSession.php");
+	if (!response.ok) {
+		throw new Error("Aucun parking sélectionné, choisissez d'abord un parking sur la carte");
+	}
+	return response.json();
 }
 
 /*
-	Get the data about the currently selected parking from the session variable
+	Send the form to the server
 */
+async function addToHistory() {
+	const button = document.getElementById('btnAddToHistory');
+	showInfo("");
 
-async function getCurrentParkingFromSession(){
-	let url  = "./PHP/getCurrentParkingSession.php";
-	let response = await fetch(url);
-	let json = await response.json();
-	currentParking = json;
-}
-
-/*
-	Add the selected parking visite to the database
-*/
-async function addToHistory(){
-	document.getElementById('infoBox').innerText = "";
-
-	let expenses = document.getElementById('expenses').value;
-	let dateVisited = new Date().toJSON().slice(0,10);
-	let name = document.getElementById('name').value;
-	let houseNumber = document.getElementById('houseNumber').value;
-	let street = document.getElementById('street').value;
-	let city = document.getElementById('city').value;
-	let country = document.getElementById('country').value;
-	let postalCode = document.getElementById('postalCode').value;
-	let infoBox = document.getElementById('infoBox');
-	
-	infoBox.style.color = "red";
-
-	if(expenses<0) {
-		infoBox.innerText = "Le montant dépensé ne peut pas être négatif";
+	const expenses = document.getElementById('expenses').value;
+	if (expenses === "" || Number(expenses) < 0) {
+		showInfo("Le montant dépensé doit être un nombre positif");
 		return;
 	}
-	
-	try{
-		let idUser = await getUserId();
-		let idAddress = await addOrGetAddress(houseNumber, street, city, country, postalCode, currentParking.pos.lat, currentParking.pos.lng);
-		let idParking = await addOrGetParking(idAddress, name);
-		
-		if(addParkingVisite(idUser, idParking, dateVisited, expenses)){
-			popup = document.getElementById("popupAddToHistory");
-			let closePopupButton = document.getElementById("btnClosePopup");
-			popup.classList.add("open-popupAddToHistory");
 
-			closePopupButton.addEventListener('click',() => {
-				popup.classList.remove("open-popupAddToHistory")
-			})
-		} else{
-			infoBox.innerText = "Une erreur est survenue, l'opération n'a pas été enregistrée";
+	button.disabled = true;
+	try {
+		const parking = await getCurrentParkingFromSession();
+		const body = new FormData(document.getElementById('addToHistoryForm'));
+		body.append('lat', parking.pos.lat);
+		body.append('lng', parking.pos.lng);
+
+		const response = await fetch("./PHP/addVisit.php", { method: "POST", body: body });
+		const result = await response.json();
+
+		if (response.status === 401) {
+			window.location.href = "registerLogin.php?message=" + encodeURIComponent("Veuillez vous connecter");
+			return;
 		}
-	} catch(err){
+		if (!response.ok) {
+			// One message per invalid field, or a general error
+			const messages = result.errors ? Object.values(result.errors) : [result.error || "Une erreur est survenue"];
+			showInfo(messages.join(" · "));
+			return;
+		}
+
+		const popup = document.getElementById("popupAddToHistory");
+		popup.classList.add("open-popupAddToHistory");
+		const closeButton = document.getElementById("btnClosePopup");
+		closeButton.onclick = () => {
+			popup.classList.remove("open-popupAddToHistory");
+		};
+		closeButton.focus();
+	} catch (err) {
 		console.error(err);
+		showInfo(err.message || "Une erreur est survenue, l'opération n'a pas été enregistrée");
+	} finally {
+		button.disabled = false;
 	}
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+	const form = document.getElementById("addToHistoryForm");
+	if (form) form.addEventListener("submit", (event) => { event.preventDefault(); addToHistory(); });
+});

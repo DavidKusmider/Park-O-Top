@@ -1,2 +1,7 @@
-data/infoContact.json
+/data/infoContact.json
 .env
+.env.local
+
+# Downloaded OpenStreetMap extracts
+data/osm/
+tools/demo/out/

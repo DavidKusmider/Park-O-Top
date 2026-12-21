@@ -1,40 +1,63 @@
-<?php session_start();
-
-if(!isset($_SESSION['VAR_profil'])){
-	header('location:../registerLogin.php?message=Veuillez vous connecter');
-}
-
+<?php
+require_once __DIR__ . '/PHP/config.php';
+require_login_page();
+$pageTitle = 'Prédiction des dépenses';
 ?>
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-	<title>Détails Profil</title>
 	<?php include_once("head.php"); ?>
-	<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+	<script src="./assets/vendor/chartjs/chart.umd.min.js"></script>
+	<script src="JS/charts.js"></script>
 	<script src="JS/predictExpenses.js"></script>
 </head>
 
 <body>
 	<?php include_once("Header.php"); ?>
 
-	<div class="contentPredictExpenses">
-		<div class="graphsContainer">
-			<div id="graphLegend">
-                <div style="display:flex;">
-                    <div style="background-color: blue; height:10px; width:25px; margin:7px"></div>
-                    <span style="font-size:20px;" class="legendPredict"> : Valeurs réelles</span>
-                </div>
-                <br>
-                <div style="display:flex;">
-                    <div style="background-color: red; height:10px; width:25px; margin:7px"></div>
-                    <span style="font-size:20px;" class="legendPredict"> : Valeurs prédites</span>
-                </div>
-			</div>
-			<canvas class="graph" id="expensesPredict" ></canvas>
+	<section class="page-hero">
+		<div class="container">
+			<span class="eyebrow">Statistiques</span>
+			<h1>Prédiction des dépenses</h1>
+			<p>Une estimation de vos dépenses des 5 prochains mois, à partir de vos 6 derniers mois et de vos habitudes de chaque mois.</p>
 		</div>
-	</div>
+	</section>
+
+	<main id="main" class="container page">
+		<div class="stats chart-stats" aria-live="polite">
+			<div class="stat" style="--stat-clr: var(--chart-2)">
+				<span class="stat__icon"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></span>
+				<span class="stat__label">Prévu sur les 5 prochains mois</span>
+				<span class="stat__value" id="statPredicted">–</span>
+			</div>
+			<div class="stat" style="--stat-clr: var(--chart-1)">
+				<span class="stat__icon"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i></span>
+				<span class="stat__label">Moyenne des 6 derniers mois</span>
+				<span class="stat__value" id="statKnownAverage">–</span>
+			</div>
+			<div class="stat" style="--stat-clr: var(--clr-amber)">
+				<span class="stat__icon"><i class="fa-solid fa-arrow-trend-up" aria-hidden="true" id="statTrendIcon"></i></span>
+				<span class="stat__label">Tendance</span>
+				<span class="stat__value" id="statTrend">–</span>
+			</div>
+		</div>
+
+		<section class="card chart-card">
+			<header class="chart-card__head">
+				<div>
+					<h2>Dépenses mensuelles</h2>
+					<p>En euros : les 6 derniers mois, puis la prévision</p>
+				</div>
+				<div class="chart-legend" id="graphLegend">
+					<span class="legendPredict" style="--legend-clr: var(--chart-1)">Valeurs réelles</span>
+					<span class="legendPredict chart-legend__dashed" style="--legend-clr: var(--chart-2)">Valeurs prédites</span>
+				</div>
+			</header>
+			<div class="chart-box chart-box--tall"><canvas id="expensesPredict" role="img" aria-label="Prédiction des dépenses mensuelles"></canvas></div>
+			<p class="chart-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> La prévision mélange la tendance récente et vos habitudes de chaque mois. Elle s'affine avec le nombre de stationnements enregistrés.</p>
+		</section>
+	</main>
 	<?php include_once("Footer.php"); ?>
-	<script>window.onload = async function() {await predict(); }</script>
+	<script nonce="<?= csp_nonce() ?>">window.addEventListener('load', () => predict());</script>
 </body>
 </html>

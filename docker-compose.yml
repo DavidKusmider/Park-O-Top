@@ -1,26 +1,71 @@
-version: '3'
+# Park'O Top: production stack.  docker compose up -d --build
+# For development (code changes without rebuilding), add compose.dev.yml (see README).
+name: parkotop
+
 services:
-  php-apache-environment:
-    container_name: php-apache
+  app:
     build:
-      context: ./
-      dockerfile: Dockerfile
-    depends_on:
-      - db
-    volumes:
-      - .:/var/www/html
-    ports:
-      - "8000:80"
-  db:
-    container_name: db
-    image: mysql
-    restart: always
+      context: .
+      target: app
+    image: parkotop-app:latest
+    container_name: parkotop-app
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
     environment:
-      MYSQL_ROOT_PASSWORD: MYSQL_ROOT_PASSWORD
-      MYSQL_DATABASE: usersdata
-      MYSQL_USER: MYSQL_USER
-      MYSQL_PASSWORD: MYSQL_PASSWORD
+      DB_HOST: db
+    depends_on:
+      db:
+        condition: service_healthy   # wait until MySQL accepts connections
     ports:
-      - "3307:3307"
+      - "${APP_PORT:-8000}:80"
     volumes:
-      - ./data/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - app-storage:/var/www/storage  # cache, contact messages
+
+  db:
+    image: mysql:9.7                  # LTS release line: no surprise major upgrade
+    container_name: parkotop-db
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-usersdata}
+      MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER in .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./data/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      # Over TCP: false during the first start, when MySQL runs the init script without network
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # Optional: OpenStreetMap data in the database (see README).  docker compose --profile tools run --rm osm-import
+  osm-import:
+    profiles: ["tools"]
+    build:
+      context: .
+      target: osm-import
+    image: parkotop-osm-import:latest
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_HOST: db
+      OSM_REGIONS: ${OSM_REGIONS:-europe/france/ile-de-france}
+      OSM_FILE: ${OSM_FILE:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./data/osm:/data   # downloaded extracts (kept to skip unchanged downloads)
+
+volumes:
+  db-data:
+  app-storage:

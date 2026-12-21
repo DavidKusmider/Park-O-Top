@@ -1,26 +1,33 @@
-<?php session_start();
+<?php
+/*
+	Save the parking selected on the map in the session (POST),
+	so that addToHistory.php can prefill its form.
+*/
+require_once __DIR__ . '/config.php';
 
-$parking = array();
-$pos = array();
-$address = array();
+require_post_api();
 
-$pos["lat"] = $_GET["lat"];
-$pos["lng"] = $_GET["lng"];
-$parking["pos"] = $pos;
+function field(string $name, int $max = 100): string {
+	$value = trim((string) ($_POST[$name] ?? ''));
+	return ($value === 'undefined' || $value === 'null') ? '' : mb_substr($value, 0, $max);
+}
 
-$parking["name"] = $_GET["name"];
+$lat = filter_var($_POST['lat'] ?? '', FILTER_VALIDATE_FLOAT);
+$lng = filter_var($_POST['lng'] ?? '', FILTER_VALIDATE_FLOAT);
+if ($lat === false || $lng === false || abs($lat) > 90 || abs($lng) > 180) {
+	json_response(['error' => 'Position invalide'], 422);
+}
 
-$address["houseNumber"] = $_GET["nb"];
-$address["street"] = $_GET["street"];
-$address["city"] = $_GET["city"];
-$address["country"] = $_GET["country"];
-$address["postalCode"] = $_GET["postal"];
-$parking["address"] = $address;
+$_SESSION['currentParking'] = [
+	'pos' => ['lat' => $lat, 'lng' => $lng],
+	'name' => field('name'),
+	'address' => [
+		'houseNumber' => field('houseNumber', 10),
+		'street' => field('street'),
+		'city' => field('city'),
+		'country' => field('country'),
+		'postalCode' => field('postalCode', 10),
+	],
+];
 
-$_SESSION["currentParking"] = $parking;
-
-echo json_encode($_SESSION["currentParking"]);
-
-exit;
-
-?>
+json_response($_SESSION['currentParking']);

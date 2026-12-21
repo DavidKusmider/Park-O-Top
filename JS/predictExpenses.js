@@ -1,43 +1,23 @@
 const months=["null","janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 let graph = null;
+let predictPromise = null; // the graph is created only once, even if predict() is called twice
 
-// Change the theme of the graph
+let chartData = null; // { labels, values, knownLength } once computed
 
-
-async function switchPredictGraphTheme(theme) {
-    if(graph == null) {
-		await predict();
-    }
-	currentTheme = (graph.options.scales.x.grid.color === "lightgrey" ? "light" : "dark");
-    if (currentTheme != theme) {
-		if(theme == "dark") {
-            graph.options.plugins.title.color = "white";
-
-            graph.options.scales.x.grid.color = "white";
-            graph.options.scales.y.grid.color = "white";
-
-            graph.options.scales.x.ticks.color = "white";
-            graph.options.scales.y.ticks.color = "white";
-        } else {
-			graph.options.plugins.title.color = "black";
-
-            graph.options.scales.x.grid.color = "lightgrey";
-            graph.options.scales.y.grid.color = "lightgrey";
-
-            graph.options.scales.x.ticks.color = "black";
-            graph.options.scales.y.ticks.color = "black";
-        }
-
-        graph.update();
-    }  
+// Redraw the chart with the colors of the new theme (called by theme.js)
+function switchPredictGraphTheme() {
+	if (chartData) {
+		drawPrediction();
+	}
 }
-
-
 
 // Get data about a specific user (profile)
 
 async function getDataProfile(startDate, endDate, dataProfile) {
-	let url = "./PHP/queryMysqliReadOnly.php?start="+startDate+"&end="+endDate+"&data="+dataProfile;
+	let url = "./PHP/queryMysqliReadOnly.php?data="+encodeURIComponent(dataProfile);
+	if (startDate != null && endDate != null) {
+		url += "&start="+encodeURIComponent(startDate)+"&end="+encodeURIComponent(endDate);
+	}
     return fetch(url).then(function(response) {
 		if(response.status >= 200 && response.status < 300) {
 			return response.text();
@@ -61,7 +41,7 @@ function applyFunctionOnDateRange(start, end, f, data) {
 			result.push(f(month,start.year, data));
 		}
 		for(let year = start.year+1; year < end.year; year++){
-			for(let month = 1; month<12; month++){
+			for(let month = 1; month<=12; month++){ // (December used to be skipped)
 				result.push(f(month,year,data));
 			}
 		}
@@ -123,9 +103,22 @@ function getAverageOfArray(array) {
 	return avg / array.length;
 }
 
-// Predict the next expenses and create a graph to show it
+// Last day of the given month (month from 1 to 12)
 
-async function predict() {
+function lastDayOfMonth(year, month) {
+	return new Date(year, month, 0).getDate();
+}
+
+// Predict the next expenses and create a graph to show it (only once)
+
+function predict() {
+	if (predictPromise == null) {
+		predictPromise = createPrediction();
+	}
+	return predictPromise;
+}
+
+async function createPrediction() {
 	// Last months fetched
 	let currentDate = new Date();
 
@@ -138,7 +131,7 @@ async function predict() {
 	fixDate(startKnown);
 
 	let startKnownStr = dateToString(startKnown.year, startKnown.month,1);
-	let endKnownStr = dateToString(endKnown.year, endKnown.month,31);
+	let endKnownStr = dateToString(endKnown.year, endKnown.month, lastDayOfMonth(endKnown.year, endKnown.month)); // (the 31st is not a valid date for every month)
 
 	// Date ranges where is done the prediction
 	let startPredicted = {month:endKnown.month+1, year:endKnown.year};
@@ -149,20 +142,9 @@ async function predict() {
 	let xAxis = getMonthsArrayFromDateRanges(startKnown, endPredicted);
 
 	
-	let responseMeanMonths = await getDataProfile("null", "null", 'allExpensesByMonthMean');
-	
-	let meanMonths = null;
-	if(responseMeanMonths != "") {
-		meanMonths = JSON.parse(responseMeanMonths);
-	}
-	
-	let responseLastMonths = await getDataProfile(startKnownStr, endKnownStr, 'allExpensesByMonthInRange');
-	if(responseLastMonths == "" && responseMeanMonths == "") {
-		console.error("There is not enough data to make a prediction");
-		return;
-	}
-	
-	let lastMonths = JSON.parse(responseLastMonths);
+	// Average expenses of each month of the year: {"1": ..., "12": ...}
+	let meanMonths = JSON.parse(await getDataProfile(null, null, 'allExpensesByMonthMean'));
+	let lastMonths = JSON.parse(await getDataProfile(startKnownStr, endKnownStr, 'allExpensesByMonthInRange'));
 	// Last months are used to get if it increased or decreased recently
 	
 	let avg = 0;
@@ -183,7 +165,7 @@ async function predict() {
 		}
 	}
 	
-	compare * 0.1;
+	compare *= 0.1; // slope of the trend (was a statement without effect)
 	avg += compare; // to count the iteration with i=0
 	let predictionResult = new Array();
 	
@@ -191,71 +173,109 @@ async function predict() {
 		predictionResult[i] = compare * i + avg;
 	}
 	// Average by month to see if there are some habits (for instance during week-end or holidays those values might change)
-	let month = startPredicted.month;
+	let month = startPredicted.month; // from 1 to 12, like the keys of meanMonths
 	for(let i=0; i<predictionLength; i++){
-		if(month >= 12){
-			month = 0;
+		if(month > 12){
+			month = 1;
 		}
-		predictionResult[i] += meanMonths[month];
+		predictionResult[i] += meanMonths[month] || 0;
 		// avg of the 2 predicted value
 		predictionResult[i] /= 2;
+		predictionResult[i] = Math.max(0, Math.round(predictionResult[i] * 100) / 100);
 		month++;
 	}
 
-	let yAxis = yAxisKnown.concat(predictionResult);
-	
-	// The color of the predicted curve is set to red
-	const color = (ctx) => ctx.p1.parsed.x >= yAxisKnown.length ? "red" : "blue";
+	const labels = applyFunctionOnDateRange(startKnown, endPredicted, (m, y) => SHORT_MONTHS[m - 1] + (m === 1 || y !== currentDate.getFullYear() ? ' ' + y : ''));
+	chartData = { labels, fullLabels: xAxis, values: yAxisKnown.concat(predictionResult), knownLength: yAxisKnown.length };
+	showPredictionFigures(yAxisKnown, predictionResult);
+	drawPrediction();
+}
 
-	graph = new Chart("expensesPredict", {
-        type: "line",
-        data:{
-            labels:xAxis,
-            datasets: [{
-				borderWidth: 6,
-                data: yAxis ,
-				label : 'Montant',
-                fill: false,
+function showPredictionFigures(known, predicted) {
+	const sumOf = (values) => values.reduce((a, b) => a + b, 0);
+	const knownAverage = known.length ? sumOf(known) / known.length : 0;
+	const predictedAverage = predicted.length ? sumOf(predicted) / predicted.length : 0;
+	document.getElementById('statPredicted').textContent = formatEuro(sumOf(predicted));
+	document.getElementById('statKnownAverage').textContent = formatEuro(knownAverage) + ' / mois';
+	let trend = 'Stable';
+	let icon = 'fa-arrow-right';
+	if (predictedAverage > knownAverage * 1.05) {
+		trend = 'En hausse';
+		icon = 'fa-arrow-trend-up';
+	} else if (predictedAverage < knownAverage * 0.95) {
+		trend = 'En baisse';
+		icon = 'fa-arrow-trend-down';
+	}
+	document.getElementById('statTrend').textContent = trend;
+	document.getElementById('statTrendIcon').className = 'fa-solid ' + icon;
+}
+
+/* Shaded "prediction" zone and "Aujourd'hui" line, drawn behind the curve */
+const predictionZone = {
+	id: 'predictionZone',
+	beforeDatasetsDraw(chart) {
+		const { ctx, chartArea, scales } = chart;
+		const known = chartData.knownLength;
+		if (!chartArea || known < 1) {
+			return;
+		}
+		const x = scales.x.getPixelForValue(known - 1);
+		ctx.save();
+		ctx.fillStyle = withAlpha(themeColor('--chart-2'), 0.06);
+		ctx.fillRect(x, chartArea.top, chartArea.right - x, chartArea.bottom - chartArea.top);
+		ctx.strokeStyle = themeColor('--chart-text');
+		ctx.globalAlpha = 0.5;
+		ctx.setLineDash([4, 4]);
+		ctx.beginPath();
+		ctx.moveTo(x, chartArea.top);
+		ctx.lineTo(x, chartArea.bottom);
+		ctx.stroke();
+		ctx.globalAlpha = 1;
+		ctx.fillStyle = themeColor('--chart-text');
+		ctx.font = '600 12px Barlow';
+		ctx.textAlign = 'left';
+		ctx.fillText('Prévision →', x + 8, chartArea.top + 14);
+		ctx.textAlign = 'right';
+		ctx.fillText('Aujourd\'hui', x - 8, chartArea.top + 14);
+		ctx.restore();
+	}
+};
+
+function drawPrediction() {
+	const { labels, fullLabels, values, knownLength } = chartData;
+	const blue = themeColor('--chart-1');
+	const red = themeColor('--chart-2');
+	const isPredicted = (index) => index >= knownLength;
+	if (graph) {
+		graph.destroy();
+	}
+	const options = baseChartOptions(true);
+	options.plugins.tooltip.callbacks.title = (items) => fullLabels[items[0].dataIndex];
+	options.plugins.tooltip.callbacks.label = (item) => ' ' + (isPredicted(item.dataIndex) ? 'Prévu : ' : 'Réel : ') + formatEuro(item.parsed.y);
+	graph = new Chart('expensesPredict', {
+		type: 'line',
+		data: {
+			labels: labels,
+			datasets: [{
+				label: 'Montant',
+				data: values,
+				borderWidth: 3,
 				cubicInterpolationMode: 'monotone',
+				fill: true,
+				backgroundColor: (context) => areaGradient(context, blue),
+				pointRadius: (context) => isPredicted(context.dataIndex) ? 4 : 3,
+				pointHoverRadius: 7,
+				pointBackgroundColor: (context) => isPredicted(context.dataIndex) ? themeColor('--surface') : blue,
+				pointBorderColor: (context) => isPredicted(context.dataIndex) ? red : blue,
+				pointBorderWidth: 2,
 				segment: {
-					borderColor : ctx => color(ctx),
+					borderColor: (context) => isPredicted(context.p1DataIndex) ? red : blue,
+					borderDash: (context) => isPredicted(context.p1DataIndex) ? [7, 6] : undefined,
+					backgroundColor: (context) => isPredicted(context.p1DataIndex) ? withAlpha(red, 0.08) : undefined
 				}
-            }]
-        },
-        options:{
-			maintainAspectRatio: true,
-			responsive: false,
-			plugins: {
-				legend: {
-					display: false,
-				},
-				title: {
-					display: true,
-					color: "black",
-					text: "Prédiction des dépenses mensuelles"
-				},
-			},
-			scales: {
-				y: {
-					display: true,
-					ticks: {
-						color:"black",
-						beginAtZero: true
-					},
-					grid: {
-						color: "lightgrey"
-					}
-				},
-				x: {
-					display: true,
-					ticks: { 
-						color: "black",
-					},
-					grid: {
-						color: "lightgrey"
-					}
-				}
-			}
-        }
-    });
+			}]
+		},
+		options: options,
+		plugins: [predictionZone]
+	});
 }

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 260" width="1000" height="260" role="img" aria-label="French texts: pages, notifications, route steps, addresses, money and dates all come out in French">
+<defs><style>
+.t{font:700 16px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#f2f4f8}
+.s{font:500 13px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#9aa3b2}
+.m{font:600 13px ui-monospace,Consolas,monospace;fill:#4c8dff}
+.lbl{font:700 12px ui-monospace,Consolas,monospace;fill:#ff3b3b;letter-spacing:2px}
+.box{fill:#262c38;stroke:#fff;stroke-opacity:.12}
+.wire{fill:none;stroke:#fff;stroke-opacity:.18;stroke-width:2;stroke-dasharray:5 7}
+.flow{fill:none;stroke-width:2.5;stroke-dasharray:6 8;animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-14}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+.f0{animation:f0 7.5s infinite}@keyframes f0{0%,0.0%{opacity:.25}2.0%,50.0%{opacity:1}100%{opacity:0.25}}.f1{animation:f1 7.5s infinite}@keyframes f1{0%,19.9%{opacity:.25}22.0%,70.0%{opacity:1}100%{opacity:0.25}}.f2{animation:f2 7.5s infinite}@keyframes f2{0%,39.9%{opacity:.25}42.0%,90.0%{opacity:1}100%{opacity:0.25}}.f3{animation:f3 7.5s infinite}@keyframes f3{0%,59.9%{opacity:.25}62.0%,100.0%{opacity:1}100%{opacity:1}}.f4{animation:f4 7.5s infinite}@keyframes f4{0%,79.9%{opacity:.25}82.0%,100.0%{opacity:1}100%{opacity:1}}</style></defs>
+<rect width="1000" height="260" rx="18" fill="#1c2129"/>
+<text x="30" y="38" class="lbl">WHERE THE FRENCH COMES FROM</text>
+<rect class="box" x="30" y="100" width="200" height="70" rx="12" style="stroke:#ff3b3b;stroke-opacity:1;stroke-width:2"/><text class="t" x="130.0" y="134.0" text-anchor="middle">Park’O Top</text><text class="s" x="130.0" y="151.0" text-anchor="middle">French site, English code</text><g class="f0"><path class="flow" d="M240 135 C300 135 300 71 360 71" stroke="#4c8dff"/><rect class="box" x="370" y="56" width="600" height="30" rx="8"/><text class="t" x="386" y="77" style="font-size:14px">Pages</text><text class="m" x="540" y="76">&lt;html lang="fr"&gt;</text></g><g class="f1"><path class="flow" d="M240 135 C300 135 300 109 360 109" stroke="#4c8dff"/><rect class="box" x="370" y="94" width="600" height="30" rx="8"/><text class="t" x="386" y="115" style="font-size:14px">Notifications</text><text class="m" x="540" y="114">« Itinéraire prêt : 12 min »</text></g><g class="f2"><path class="flow" d="M240 135 C300 135 300 147 360 147" stroke="#4c8dff"/><rect class="box" x="370" y="132" width="600" height="30" rx="8"/><text class="t" x="386" y="153" style="font-size:14px">Route steps</text><text class="m" x="540" y="152">« Au rond-point, prenez la 2e sortie »</text></g><g class="f3"><path class="flow" d="M240 135 C300 135 300 185 360 185" stroke="#4c8dff"/><rect class="box" x="370" y="170" width="600" height="30" rx="8"/><text class="t" x="386" y="191" style="font-size:14px">Addresses</text><text class="m" x="540" y="190">OpenCage language=fr</text></g><g class="f4"><path class="flow" d="M240 135 C300 135 300 223 360 223" stroke="#4c8dff"/><rect class="box" x="370" y="208" width="600" height="30" rx="8"/><text class="t" x="386" y="229" style="font-size:14px">Money and dates</text><text class="m" x="540" y="228">12,50 € · 21/12/2026</text></g>
+</svg>

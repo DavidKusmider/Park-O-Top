@@ -1,0 +1,165 @@
+/*
+	Park'O Top - design tokens
+	--------------------------
+	The only place where colors, fonts, sizes and shadows are defined.
+	Every other stylesheet uses these variables.
+	Inspired by the logo: asphalt black, signal red and white road stripes.
+	Dark theme: <html data-theme="dark"> (set by PHP from the session, so no flash on load).
+*/
+
+/* Barlow is inspired by road signs (served locally, SIL Open Font License) */
+@font-face { font-family: "Barlow"; font-weight: 400; font-style: normal; font-display: swap; src: url(../fonts/barlow-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 500; font-style: normal; font-display: swap; src: url(../fonts/barlow-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-style: normal; font-display: swap; src: url(../fonts/barlow-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 700; font-style: normal; font-display: swap; src: url(../fonts/barlow-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-style: normal; font-display: swap; src: url(../fonts/barlow-condensed-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-style: normal; font-display: swap; src: url(../fonts/barlow-condensed-latin-700-normal.woff2) format("woff2"); }
+
+:root {
+	color-scheme: light;
+
+	/* Brand */
+	--brand: #e10a0a;              /* signal red of the logo */
+	--brand-strong: #b80000;
+	--brand-soft: #fdecec;
+	--brand-contrast: #ffffff;     /* text on the brand color */
+	--asphalt: #101217;            /* dark bands (logo background, footer) */
+	--asphalt-2: #1c1f26;
+	--stripe: #ffffff;             /* road markings */
+
+	/* Surfaces and text */
+	--bg: #f4f5f7;
+	--surface: #ffffff;
+	--surface-2: #f6f7f9;
+	--surface-sunken: #eceef2;
+	--glass: rgba(255, 255, 255, 0.78);
+	--text: #0f1115;
+	--text-muted: #5b6271;
+	--text-faint: #8a909c;
+	--text-on-dark: #f4f5f7;
+	--line: #e3e6eb;
+	--line-strong: #c9ced6;
+
+	/* Accent colors of the buttons (the --clr of the original design) */
+	--clr-red: var(--brand);
+	--clr-blue: #1f6feb;
+	--clr-green: #0f8a55;
+	--clr-amber: #b36b00;
+	--clr-violet: #6e4ce0;
+	--clr-neutral: #0f1115;
+
+	/* Feedback */
+	--success: #0f8a55;
+	--success-bg: #e6f6ee;
+	--danger: #d11a24;
+	--danger-bg: #fdecec;
+	--info: #1f6feb;
+	--info-bg: #e8f0fd;
+	--warning: #b36b00;
+	--warning-bg: #fdf3e1;
+
+	/* Charts */
+	--chart-1: #1f6feb;
+	--chart-2: #e10a0a;
+	--chart-text: #4a505c;
+	--chart-grid: rgba(15, 17, 21, 0.08);
+
+	/* Typography */
+	--font-body: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-display: "Barlow Condensed", "Barlow", system-ui, sans-serif;
+	--text-xs: 0.75rem;
+	--text-sm: 0.875rem;
+	--text-md: 1rem;
+	--text-lg: 1.125rem;
+	--text-xl: 1.375rem;
+	--text-2xl: 1.75rem;
+	--text-3xl: clamp(2rem, 1.5rem + 2vw, 2.75rem);
+	--tracking-caps: 0.1em;
+
+	/* Spacing scale (4 px) */
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
+	--space-3: 0.75rem;
+	--space-4: 1rem;
+	--space-5: 1.5rem;
+	--space-6: 2rem;
+	--space-7: 3rem;
+	--space-8: 4rem;
+
+	/* Shapes */
+	--radius-xs: 8px;              /* buttons: rounded but still "sign" shaped */
+	--radius-sm: 10px;
+	--radius-md: 16px;
+	--radius-lg: 22px;
+	--radius-pill: 999px;
+	--border: 2px;
+
+	/* Elevation (soft, layered) */
+	--shadow-sm: 0 1px 2px rgba(15, 17, 21, 0.05), 0 1px 3px rgba(15, 17, 21, 0.04);
+	--shadow-md: 0 2px 4px rgba(15, 17, 21, 0.04), 0 12px 28px -12px rgba(15, 17, 21, 0.22);
+	--shadow-lg: 0 4px 10px rgba(15, 17, 21, 0.05), 0 28px 60px -24px rgba(15, 17, 21, 0.38);
+	--glow: 0 0 0 1px var(--clr), 0 10px 26px -10px var(--clr);
+	--ring: 0 0 0 4px color-mix(in srgb, var(--clr-blue) 22%, transparent);
+
+	/* Layout */
+	--container: 1200px;
+	--header-h: 64px;
+	--tabbar-h: 64px;
+	--panel-w: 400px;
+
+	/* Motion */
+	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+	--dur: 0.3s;
+
+	/* Road stripes pattern (logo) */
+	--stripes: repeating-linear-gradient(135deg, transparent 0 16px, rgba(225, 10, 10, 0.9) 16px 26px);
+}
+
+[data-theme="dark"] {
+	color-scheme: dark;
+
+	--brand: #ff453a;
+	--brand-strong: #ff6b62;
+	--brand-soft: rgba(255, 69, 58, 0.14);
+	--brand-contrast: #101217;
+
+	--bg: #0b0d11;
+	--surface: #14171d;
+	--surface-2: #1a1e25;
+	--surface-sunken: #090b0e;
+	--glass: rgba(20, 23, 29, 0.78);
+	--text: #f1f2f4;
+	--text-muted: #a3a9b5;
+	--text-faint: #6f7683;
+	--line: #252a33;
+	--line-strong: #3a414d;
+
+	/* Brighter, "neon" accents like the original dark mode buttons */
+	--clr-blue: #58a6ff;
+	--clr-green: #4ade80;
+	--clr-amber: #fbbf24;
+	--clr-violet: #b39dff;
+	--clr-neutral: #f1f2f4;
+
+	--success: #4ade80;
+	--success-bg: rgba(74, 222, 128, 0.12);
+	--danger: #ff6b6b;
+	--danger-bg: rgba(255, 107, 107, 0.12);
+	--info: #58a6ff;
+	--info-bg: rgba(88, 166, 255, 0.12);
+	--warning: #fbbf24;
+	--warning-bg: rgba(251, 191, 36, 0.12);
+
+	--chart-1: #58a6ff;
+	--chart-2: #ff453a;
+	--chart-text: #c3c8d1;
+	--chart-grid: rgba(255, 255, 255, 0.08);
+
+	--shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+	--shadow-md: 0 12px 30px -12px rgba(0, 0, 0, 0.8);
+	--shadow-lg: 0 30px 70px -24px rgba(0, 0, 0, 0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root { --dur: 0s; }
+}

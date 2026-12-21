@@ -104,15 +104,19 @@ function getPaymentMethod(data) {
 
 /*
   Overpass API client.
-  The public servers are free but often busy: each request has a time limit,
-  is retried once when the server is overloaded (429/504), then sent to a second server.
+  The public servers are free but often busy or down: each request has a time limit,
+  is retried once when the server is overloaded (429/502/503/504), then sent to the next server.
+  An answer that is not JSON (error or anti-bot page) also moves on to the next server.
 */
 
 const OVERPASS_SERVERS = [
   'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
   'https://overpass.private.coffee/api/interpreter'
 ];
 const OVERPASS_TIMEOUT_MS = 30000;
+const OVERPASS_BUSY = [429, 502, 503, 504];
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -121,32 +125,41 @@ function sleep(ms) {
 async function overpassFetch(query) {
   // [timeout:25] asks the server to stop after 25 s instead of the default 180 s
   const body = new URLSearchParams({ data: '[out:json][timeout:25];' + query });
-  let lastError = null;
+  const errors = [];
 
   for (const server of OVERPASS_SERVERS) {
+    const host = new URL(server).hostname;
     for (let attempt = 0; attempt < 2; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), OVERPASS_TIMEOUT_MS);
       try {
         const response = await fetch(server, { method: 'POST', body: body, signal: controller.signal });
         if (response.ok) {
-          return await response.json();
+          const text = await response.text();
+          try {
+            const json = JSON.parse(text);
+            if (Array.isArray(json.elements)) return json;
+          } catch (e) { /* not JSON: handled below */ }
+          errors.push(host + ' : réponse invalide');
+          break; // next server
         }
-        lastError = new Error('Overpass API : HTTP ' + response.status);
-        if (response.status !== 429 && response.status !== 504) {
-          break; // not a "busy" error: try the next server
+        errors.push(host + ' : HTTP ' + response.status);
+        if (!OVERPASS_BUSY.includes(response.status)) {
+          break; // not a "busy" error: next server
         }
-        await sleep(1500 * (attempt + 1)); // busy: wait a little before retrying
+        if (attempt === 0) await sleep(1500); // busy: wait a little, retry once
       } catch (err) {
-        lastError = err.name === 'AbortError' ? new Error('Overpass API : délai dépassé') : err;
+        errors.push(host + ' : ' + (err.name === 'AbortError' ? 'délai dépassé' : 'injoignable'));
         break;
       } finally {
         clearTimeout(timer);
       }
     }
   }
-  throw lastError;
+  console.warn('Overpass servers failed:', errors);
+  throw new Error('serveurs OpenStreetMap indisponibles');
 }
+
 
 /*
   Get the address from a position defined by its latitude and longitude, by using Opencagedata's API

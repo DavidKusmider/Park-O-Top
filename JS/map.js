@@ -122,8 +122,14 @@ async function refreshUserLocation() {
 		placeUserMarker();
 	} catch (error) {
 		console.error(error);
-		const reasons = { 1: "vous avez refusé l'accès à votre position", 2: 'position introuvable', 3: 'délai dépassé' };
-		setSearchMessage('Position indisponible : ' + (reasons[error.code] || error.message), 'error');
+		const reasons = {
+			1: "vous avez refusé l'accès à votre position.",
+			2: 'votre navigateur ne trouve pas votre position.',
+			3: "votre navigateur n'a pas trouvé votre position à temps (fréquent avec Firefox sur Linux)."
+		};
+		setSearchMessage('Position indisponible : ' + (reasons[error.code] || error.message) + ' Tapez plutôt une adresse.', 'error');
+		const input = document.getElementById('search-address-text');
+		if (input) input.focus();
 	}
 }
 

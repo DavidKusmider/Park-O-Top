@@ -1102,6 +1102,73 @@ input[type="range"] { width: 100%; accent-color: var(--brand); }
 
 .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: var(--space-5); }
 .chart-box { position: relative; min-height: 300px; }
+.chart-box--tall { min-height: 360px; }
+
+/* Charts: toolbar with the year, key figures, card header, empty state */
+.chart-toolbar { align-items: center; margin-bottom: var(--space-5); }
+.chart-toolbar__hint { margin: 0 0 0 auto; font-size: var(--text-sm); color: var(--text-muted); }
+.year-stepper {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	padding: 4px;
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-pill);
+	box-shadow: var(--shadow-sm);
+}
+.year-stepper .icon-btn { width: 38px; height: 38px; border: 0; }
+.year-stepper .icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.year-stepper__input {
+	width: 4.2ch;
+	font-family: var(--font-display);
+	font-size: 1.5rem;
+	font-weight: 700;
+	text-align: center;
+	color: var(--text);
+	background: none;
+	border: 0;
+	-moz-appearance: textfield;
+	appearance: textfield;
+}
+.year-stepper__input::-webkit-outer-spin-button,
+.year-stepper__input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.year-stepper__input:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
+
+.chart-stats { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: var(--space-5); }
+.chart-stats .stat__value { font-size: 1.75rem; }
+.chart-stats .stat__value::first-letter { text-transform: uppercase; }
+.stat__delta { min-height: 1.2em; font-size: var(--text-xs); font-weight: 600; color: var(--text-muted); }
+.stat__delta.is-up { color: var(--chart-2); }
+.stat__delta.is-down { color: var(--clr-green); }
+
+.chart-card { display: flex; flex-direction: column; gap: var(--space-4); }
+.chart-card__head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.chart-card__head h2 { margin: 0; font-size: var(--text-xl, 1.35rem); }
+.chart-card__head p { margin: 2px 0 0; font-size: var(--text-sm); color: var(--text-muted); }
+.chart-card .chart-legend { margin: 0; }
+.chart-legend span:empty { display: none; }
+.chart-legend__ghost::before { background: repeating-linear-gradient(90deg, var(--chart-text) 0 6px, transparent 6px 10px) !important; opacity: 0.6; height: 3px !important; }
+.chart-legend__dashed::before { background: repeating-linear-gradient(90deg, var(--legend-clr) 0 7px, transparent 7px 12px) !important; }
+.chart-note { display: flex; gap: var(--space-2); margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
+.chart-note i { margin-top: 3px; color: var(--clr-blue); }
+
+.chart-empty {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	gap: var(--space-2);
+	text-align: center;
+	color: var(--text-muted);
+	background: color-mix(in srgb, var(--surface) 72%, transparent);
+	backdrop-filter: blur(2px);
+	border-radius: var(--radius-sm);
+}
+.chart-empty[hidden] { display: none; }
+.chart-empty > i { font-size: 1.8rem; color: var(--chart-1); opacity: 0.8; }
+.chart-empty p { margin: 0; font-weight: 600; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: var(--space-5); margin-bottom: var(--space-4); font-weight: 600; font-size: var(--text-sm); }
 .chart-legend span::before {
 	content: "";
@@ -1581,3 +1648,15 @@ body:has(.tabbar) .timer-chip { bottom: calc(var(--tabbar-h) + var(--space-3)); 
 @keyframes road-search { to { left: calc(100% - 2rem); } }
 .not-found__actions { justify-content: center; }
 @media (prefers-reduced-motion: reduce) { .not-found__p, .not-found__road i { animation: none; } }
+
+/* Charts on small screens: key figures in a compact 2 x 2 grid */
+@media (max-width: 820px) {
+	.chart-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+	.chart-stats .stat { padding: var(--space-4); gap: var(--space-1); }
+	.chart-stats .stat__icon { width: 34px; height: 34px; margin-bottom: var(--space-1); font-size: 0.95rem; }
+	.chart-stats .stat__label { font-size: var(--text-xs); }
+	.chart-stats .stat__value { font-size: 1.3rem; }
+	.chart-stats .stat__delta:empty { display: none; }
+	.chart-toolbar__hint { flex-basis: 100%; margin: 0; }
+	.chart-box--tall { min-height: 300px; }
+}

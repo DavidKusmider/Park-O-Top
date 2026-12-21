@@ -168,12 +168,35 @@ function getParkingName(data) {
 }
 
 /*
+  Other OpenStreetMap details shown in the parking page and used by the filters
+*/
+
+function parkingExtra(element) {
+  const tags = element.tags || {};
+  const number = (value) => { const n = parseInt(value, 10); return Number.isFinite(n) && n >= 0 ? n : null; };
+  return {
+    osm: element.type && element.id ? element.type + '/' + element.id : '',
+    type: tags.parking || '',                // underground, multi-storey, surface, street_side…
+    covered: tags.covered === 'yes',
+    maxheight: tags.maxheight || '',
+    maxstay: tags.maxstay || '',
+    operator: tags.operator || '',
+    website: /^https?:\/\//.test(tags.website || '') ? tags.website : '',
+    disabled: number(tags['capacity:disabled']),
+    charging: number(tags['capacity:charging']),
+    wheelchair: tags.wheelchair || '',
+    supervised: tags.supervised === 'yes',
+    image: tags.image || '',
+    commons: tags.wikimedia_commons || '',
+    wikidata: tags.wikidata || ''
+  };
+}
+
+/*
   Get all of the parkings in the searched area and get or calculate their associated data
 */
 
 async function getParkingsData(searchPos, userPos, areaName, maxDistance, maxElements) {
-  // Progress shown over the map (setSearchMessage is defined in map.js)
-  const status = (text) => { if (typeof setSearchMessage === 'function') setSearchMessage(text, 'loading'); };
 
   if (maxElements < 1) {
     maxElements = 10;
@@ -199,11 +222,9 @@ async function getParkingsData(searchPos, userPos, areaName, maxDistance, maxEle
   let data = [];
 
   try {
-    status("Recherche des parkings…");
     const out = await osmData(params);
     let nbParkings = out.elements.length;
 
-    status("Traitement des données…");
 
     for (let i = 0; i < nbParkings; i++) {
       let parking = {
@@ -261,6 +282,7 @@ async function getParkingsData(searchPos, userPos, areaName, maxDistance, maxEle
         if (parking.capacity > 0) {
           data.push(parking);
         }
+        parking.extra = parkingExtra(out.elements[i]);
         if (out.elements[i].tags.hasOwnProperty("opening_hours")) {
           parking.openingHours = out.elements[i].tags.opening_hours;
         } else {
@@ -273,7 +295,9 @@ async function getParkingsData(searchPos, userPos, areaName, maxDistance, maxEle
     if (searchPos.lat != null && searchPos.lng != null) {
       data.sort((a, b) => distMeters(a.pos, searchPos) - distMeters(b.pos, searchPos));
     }
-    return data.slice(0, maxElements);
+    const result = data.slice(0, maxElements);
+    result.source = out.source || 'overpass'; // "local", "overpass" or "nominatim"
+    return result;
   }
   catch (error) {
     throw error;
@@ -322,181 +346,121 @@ async function getCityPopulation(city) {
 
 
 /*
-  Flatten the given data so that it's between 0 and max. And change the curve slope by changing the speed arguments (a higher speed means a faster convergence to max)
+  Flatten x into [0, max[ (a higher speed reaches max faster)
 */
 
 function flatten(x, max, speed) {
-  let newX = x * speed;
-  let result = (newX / (1 + (Math.abs(newX) / max)));
-  if (x < 0) {
-    result *= -1;
-  }
-  return result
+  const scaled = x * speed;
+  return scaled / (1 + Math.abs(scaled) / max);
 }
 
 /*
-  Get the time period (morning, noon,...) from the given hour of the day
-*/
-
-function getTimePeriod(hour) {
-
-  /*
-  9 - 11 morning
-  11 - 14 noon
-  14 - 18 afternoon
-  18 - 21 evening
-  21 - 3 night
-  */
-
-  if (hour >= 9) {
-    if (hour >= 11) {
-      if (hour >= 14) {
-        if (hour >= 18) {
-          if (hour >= 21) {
-            return "night";
-          }
-          else {
-            return "evening";
-          }
-        }
-        else {
-          return "afternoon";
-        }
-      }
-      else {
-        return "noon";
-      }
-    }
-    else {
-      return "morning";
-    }
-  } else if (hour <= 3) {
-    return "night";
-  } else {
-    return "ignore";
-  }
-}
-
-/*
-  Return true if we are during school holidays in France (approximate dates, zone C)
+  Return true during French school holidays (approximate dates, zone C)
 */
 
 function isHolidays(date) {
-  if ((date.month == 10 && date.day >= 21)
-    || (date.month == 11 && date.day < 7)
-    || (date.month == 12 && date.day >= 17)
-    || (date.month == 1 && date.day < 3)
-    || (date.month == 2 && date.day >= 18)
-    || (date.month == 3 && date.day < 6)
-    || (date.month == 4 && date.day >= 22)
-    || (date.month == 5 && date.day < 9)
-    || (date.month == 7 && date.day >= 8)
-    || (date.month == 8)) {
-    return true;
-  }
-  return false;
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  return (month == 10 && day >= 21) || (month == 11 && day < 7) || (month == 12 && day >= 17) || (month == 1 && day < 3)
+    || (month == 2 && day >= 18) || (month == 3 && day < 6) || (month == 4 && day >= 22) || (month == 5 && day < 9)
+    || (month == 7 && day >= 8) || month == 8;
 }
 
 /*
-  Get the weight of an element by using its data. We use the population density, the opening hours and the default weight of the object.
-  The date is also used, for instance during holidays there is more tourists, so touristic activities will get a higher weight
+  How busy each kind of place is, hour by hour (0 = nobody, 1 = rush).
+  day: 0 = Sunday … 6 = Saturday. Shops are mostly closed on Sundays in France.
 */
 
-function getWeight(population, currentDate, holidays_ratio, openingHours, importance) {
-  let weight = 1;
-
-  if (openingHours[getTimePeriod(currentDate.hour)] == false) {
-    weight += 0.1;
-  }
-
-  //holidays ratio : 0 means that the date has no influence whereas 1 means that this place is only open during holidays. Values between 0 and 1 are accepted and gives the increase rate depending on if we are during holidays or not
-  if (isHolidays(currentDate)) {
-    if (holidays_ratio > 0.0)
-      weight += importance * holidays_ratio;
-  } else if (holidays_ratio > 0.0) {
-    weight *= (1 - holidays_ratio);
-  }
-
-  // for area with a very low density, there isn't a big difference between 10 and 100 inhabitants. And if population <= 0 then that's an error so we should not use it in our calculations
-  if (population > 100) {
-    weight += (population / 1000000);
-  }
-  weight *= Math.abs(importance);
-  weight = flatten(weight, 1, 1);
-  if (importance < 0) {
-    weight *= -1;
-  }
-  return weight;
-}
+const between = (h, from, to) => h >= from && h < to;
+const ACTIVITY_CURVES = [
+  // Restaurants: lunch and dinner
+  (h) => between(h, 12, 14) || between(h, 19, 22) ? 1 : between(h, 11, 12) || between(h, 14, 15) || between(h, 18, 19) ? 0.5 : between(h, 7, 23) ? 0.15 : 0,
+  // Schools, libraries, universities: week days
+  (h, day) => (day === 0 ? 0 : day === 6 ? 0.3 : 1) * (between(h, 8, 18) ? 1 : between(h, 7, 8) || between(h, 18, 20) ? 0.4 : 0),
+  // Hospitals: all day, visits in the afternoon
+  (h) => between(h, 13, 20) ? 1 : between(h, 8, 13) ? 0.8 : 0.35,
+  // Cinemas and theatres: evenings, and afternoons at the week end
+  (h, day) => between(h, 19, 23) ? 1 : between(h, 14, 19) ? (day === 0 || day === 6 ? 0.8 : 0.35) : 0,
+  // Shops: day time, more in the late afternoon and on Saturdays
+  (h, day) => (day === 0 ? 0.2 : day === 6 ? 1.25 : 1) * (between(h, 15, 19) ? 1 : between(h, 10, 15) ? 0.75 : between(h, 9, 10) || between(h, 19, 20) ? 0.35 : 0),
+  // Airports: from early morning to late evening
+  (h) => between(h, 6, 22) ? 0.9 : 0.3,
+  // Railway stations: commuting hours
+  (h, day) => (day === 0 || day === 6 ? 0.6 : 1) * (between(h, 7, 10) || between(h, 17, 20) ? 1 : between(h, 6, 23) ? 0.5 : 0.05),
+  // Tourism: day time, more at the week end
+  (h, day) => (day === 0 || day === 6 ? 1.2 : 1) * (between(h, 10, 18) ? 1 : between(h, 8, 21) ? 0.4 : 0.1),
+  // Leisure (sports, parks): evenings and week ends
+  (h, day) => (day === 0 || day === 6 ? 1 : 0.6) * (between(h, 9, 21) ? (between(h, 17, 21) ? 1 : 0.7) : 0.05),
+  // Offices: working hours on week days
+  (h, day) => (day === 0 || day === 6 ? 0.05 : 1) * (between(h, 9, 12) || between(h, 14, 18) ? 1 : between(h, 8, 9) || between(h, 12, 14) || between(h, 18, 19) ? 0.6 : 0.03),
+  // Other parkings nearby: they take some of the cars (negative)
+  () => 1
+];
+// Weight of each kind of place (same order as the counts of PHP/overpass.php)
+const ACTIVITY_IMPORTANCE = [0.5, 0.3, 1, 1, 1, 5, 0.7, 0.5, 1, 0.7, -0.8];
+// Extra weight during the school holidays (tourism up, schools down)
+const ACTIVITY_HOLIDAYS = [1, 0.3, 1, 1.1, 1, 1.2, 1.1, 1.6, 1.2, 0.85, 1];
 
 /*
-  Calculate the availability of a parking, which is number between 0 (full) and 1 (empty)
+  Share of the parking that is taken (0.08 to 0.95) at an hour of a day,
+  from the places within 500 m and the size of the town.
 */
 
-function getAvailability(data) {
-  let availability = 0.0;
-
-  // for each activity types (shops, ...), we add its associated value (weight * number of occurrences) to the final score (unavailability here)
-  for (const e of data) {
-    // We flatten x because, for instance, it doesn't make a lot of difference if there are 1 or 3 shops, especially since we don't know how big those shops are, so we want to limit the value between 0 and 10, to avoid getting way too big values
-    availability += e.weight * flatten(e.count, 10, 1);
-  }
-
-  // Flatten the result, so that it stays in [0,1]
-  availability = 1 - flatten(availability, 1, 0.1);
-
-  // Readjust the values (we rarely have an empty or a completely full parking)
-  if (availability < 0.1) {
-    availability = 0.1;
-  } else if (availability > 0.9) {
-    availability = 0.9;
-  }
-
-  return availability;
+function occupancyAt(counts, population, date, hour) {
+  const day = date.getDay();
+  const holidays = isHolidays(date);
+  const town = population > 100 ? 1 + Math.min(population / 1000000, 2) * 0.5 : 1;
+  let demand = 0;
+  counts.forEach((count, i) => {
+    const curve = ACTIVITY_CURVES[i] ? ACTIVITY_CURVES[i](hour, day) : 0;
+    demand += ACTIVITY_IMPORTANCE[i] * curve * (holidays ? ACTIVITY_HOLIDAYS[i] : 1) * town * flatten(count, 10, 1);
+  });
+  // People living nearby leave their car at night: a parking is rarely empty
+  const residents = hour < 7 || hour >= 20 ? 0.25 : 0.12;
+  const occupancy = residents + flatten(Math.max(demand, 0), 1, 0.12) * (1 - residents);
+  return Math.min(0.95, Math.max(0.08, occupancy));
 }
 
 /*
-  Predict the number of available slots in the given parking
+  Places within 500 m and town size of a parking (fetched once, kept on the parking)
+*/
+
+async function parkingActivity(parking) {
+  if (!parking.activity) {
+    parking.activity = (async () => {
+      const population = await getCityPopulation(parking.address && parking.address.city);
+      let counts = await countNearbyElements(parking.pos);
+      const approximate = counts === null;
+      if (approximate) {
+        counts = typicalCounts(population);
+      }
+      return { counts, population, approximate };
+    })();
+  }
+  return parking.activity;
+}
+
+/*
+  Estimated number of free slots now
 */
 
 async function getNbOfAvailableSlots(parking) {
-  let capacity = parking.capacity;
-  let searchPos = parking.pos;
-  let date = new Date();
-  let currentDate = { hour: date.getHours(), month: date.getMonth() + 1, day: date.getDate() }; // months from 1 to 12, like isHolidays()
+  const activity = await parkingActivity(parking);
+  parking.approximate = activity.approximate;
+  const now = new Date();
+  return Math.floor((1 - occupancyAt(activity.counts, activity.population, now, now.getHours())) * parking.capacity);
+}
 
-  // Optional: the population of the city gives a more accurate value (never throws).
-  // The address of the parking is already known (shown in the details), so no extra request is needed.
-  const cityPopulation = await getCityPopulation(parking.address && parking.address.city);
+/*
+  Estimated occupancy (0 to 1) of each hour of today, from 6:00 to 23:00
+*/
 
-  // [Overpass filter, holidays ratio, opening hours, importance] of each activity
-  const always = { morning: true, noon: true, afternoon: true, evening: true, night: true };
-  const day = { morning: true, noon: true, afternoon: true, evening: true, night: false };
-  const activities = [
-    ['[amenity~"^(restaurant|fast_food|food_court)$"]', 0.0, { morning: false, noon: true, afternoon: false, evening: true, night: false }, 0.5],
-    ['[amenity~"^(college|library|music_school|university)$"]', 0.0, day, 0.3], // we don't consider that it's closed during week-end here
-    ['[amenity=hospital]', 0.0, always, 1],
-    ['[amenity~"^(cinema|theatre)$"]', 0.0, day, 1],
-    ['[shop]', 0.0, day, 1],
-    ['[aeroway=aerodrome]', 0.2, always, 5],
-    ['[railway=station]', 0.2, day, 0.7],
-    ['[tourism]', 0.8, { morning: true, noon: true, afternoon: true, evening: false, night: false }, 0.5],
-    ['[leisure]', 0.0, day, 1],
-    ['[office]', 0.0, { morning: true, noon: false, afternoon: true, evening: false, night: false }, 0.7],
-    ['[amenity=parking]', 0.0, always, -0.8]
-  ];
-
-  // One request for the 11 activities (the filters themselves are in PHP/overpass.php)
-  let counts = await countNearbyElements(searchPos);
-  parking.approximate = counts === null;
-  if (counts === null) {
-    counts = typicalCounts(cityPopulation);
+async function occupancyProfile(parking) {
+  const activity = await parkingActivity(parking);
+  const today = new Date();
+  const hours = [];
+  for (let hour = 6; hour <= 23; hour++) {
+    hours.push({ hour, occupancy: occupancyAt(activity.counts, activity.population, today, hour) });
   }
-  const data = activities.map((a, i) => ({
-    weight: getWeight(cityPopulation, currentDate, a[1], a[2], a[3]),
-    count: counts[i]
-  }));
-
-  const availability = getAvailability(data);
-  return Math.floor(availability * capacity);
+  return hours;
 }

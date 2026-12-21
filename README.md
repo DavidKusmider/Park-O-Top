@@ -52,6 +52,8 @@ All keys and passwords are read from environment variables. Nothing secret is st
    - `MYSQL_*`: database passwords of your choice.
    - `GOOGLE_MAPS_API_KEY`: Google Maps Platform key, from https://console.cloud.google.com/google/maps-apis/credentials. Enable the "Maps JavaScript API" and the "Routes API". The key is visible in the browser, so restrict it to your websites (HTTP referrers) and to these two APIs.
    - `GOOGLE_MAPS_MAP_ID`: optional Map ID (Map Management in the console). Default: `DEMO_MAP_ID`.
+   - `SEARCH_COUNTRIES`: countries where address and town searches look, as ISO codes separated by commas (`fr` by default, e.g. `fr,be,ch,de`). Leave it empty (`SEARCH_COUNTRIES=`) to search the whole world.
+   - `MAPILLARY_TOKEN`: optional, free token from https://www.mapillary.com/dashboard/developers. It adds street-level photos to parkings that have no photo in OpenStreetMap.
 
 The map is Google Maps. The parkings still come from OpenStreetMap (Google has no capacity data), through a server-side cache. Routes come from the Google Routes API; if it is not enabled, the public OSRM demo server takes over.
 
@@ -107,7 +109,30 @@ docker compose --profile tools run --rm osm-import
 - Run the same command again to refresh the data (for example once a month). An unchanged file is not downloaded again. The site keeps the old data until the new import is complete.
 - Downloads are kept in `data/osm/` (gitignored). Delete them to free space.
 
-A whole country works too (`OSM_REGIONS=europe/france`, about 4.5 GB to download and a few GB of RAM for the conversion). Several regions are separated by commas.
+#### Choosing the regions
+
+`OSM_REGIONS` takes Geofabrik paths, separated by commas. Find the path of a region on https://download.geofabrik.de/ (it is the end of the URL, without `-latest.osm.pbf`).
+
+| You want | `OSM_REGIONS` | Download (approx.) |
+|---|---|---|
+| Paris area (default) | `europe/france/ile-de-france` | 300 MB |
+| Two French regions | `europe/france/ile-de-france,europe/france/hauts-de-france` | 600 MB |
+| All of France | `europe/france` | 4.5 GB |
+| Benelux | `europe/belgium,europe/netherlands,europe/luxembourg` | 2 GB |
+| France and its neighbours | `europe/france,europe/belgium,europe/switzerland,europe/germany,europe/italy,europe/spain` | 15 GB |
+
+Sizes change over time; check them on Geofabrik first. All of Europe (`europe`, about 31 GB, many hours and lots of RAM and disk) works but is rarely worth it: import the countries your users need instead. Also set `SEARCH_COUNTRIES` to the same countries (e.g. `fr,be,nl,lu`) so that address searches find places there.
+
+- Each region is stored with its real border (the Geofabrik `.poly` file), not just a rectangle. A search near a border, but outside the region, still goes to Overpass.
+- A parking shared by two neighbouring regions is stored once.
+- With your own file (`OSM_FILE=/data/my-region.osm.pbf`), put `my-region.poly` next to it to use its border. Without it, the rectangle of the data is used.
+- After upgrading from an earlier version, run the import again: it adds the border column.
+
+#### What users see
+
+- On the start screen, the map lists the imported regions ("Recherche instantanée"). A click on a region moves the map there.
+- Anywhere else in the world, the search still works through the public servers, only slower.
+- After moving the map, the "Rechercher dans cette zone" button searches the visible area.
 
 ### How to stop
 
@@ -155,6 +180,26 @@ Behind a reverse proxy that handles HTTPS, set `TRUST_PROXY=1` in `.env`.
 ### To open the website
 
 Go to http://localhost:8000/ in your web browser
+
+### Map features
+
+- **Search**: around you, around an address, in a town (`Zone` filter), or in the visible area. After an address search, distances and the "closest first" order are measured from the address, not from your position.
+- **Filters**: radius and number of results trigger a new search. Price, payment, type (underground, multi-storey, surface), size, "open now", disabled spaces and charging points filter the results at once. They are saved in the browser.
+- **Notifications**: each search, location request, route and error shows a short message with what happened, and a button to retry or widen the search when nothing is found.
+- **Parking details**: a bar chart of the estimated occupancy hour by hour, facts from OpenStreetMap (type, max height, operator, website…), links to open the parking in Google Maps, Waze, Apple Maps or OpenStreetMap, and a share button.
+- **Routes**: up to two car routes with arrival times, an "avoid tolls" option, the walk from the parking to the address, and clickable steps that show each turn on the map.
+
+The occupancy chart is an **estimate**. It comes from the places around the parking (shops, offices, schools…), the hour and the day, not from live sensors.
+
+### Parking photos
+
+OpenStreetMap stores few photos. The site looks, in order, for:
+
+1. a Wikimedia Commons file (`wikimedia_commons` or `image` tag);
+2. the image of the Wikidata item (`wikidata` tag);
+3. a Mapillary street-level photo within 40 m (only with `MAPILLARY_TOKEN`).
+
+Most parkings have none of these, so most have no photo. You can add a photo yourself on OpenStreetMap and Wikimedia Commons.
 
 ### To edit the database (admin)
 

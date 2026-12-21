@@ -126,6 +126,8 @@ $showRegister = ($_GET['form'] ?? '') === 'Register';
             document.querySelectorAll("[data-auth]").forEach((button) => {
                 button.addEventListener('click', () => button.dataset.auth === "signup" ? showSignUp() : showSignIn());
             });
+            // Link "Créer un compte" (footer): open the sign-up side
+            if (new URLSearchParams(location.search).has("signup")) showSignUp();
         </script>
 
         <?php include_once("Footer.php"); ?>

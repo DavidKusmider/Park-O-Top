@@ -84,24 +84,71 @@ document.addEventListener('DOMContentLoaded', () => {
 /*
 	Show a toast from JavaScript (type: success, error or info)
 */
-function showToast(text, type = 'info') {
+/*
+	Notification in the top corner. type: info, success, warning, error or loading (spinner, stays until updated).
+	options: id (a toast with the same id is updated instead of added), detail (second line),
+	duration (ms, 0 = stays), action ({ label, onClick }).
+	Returns { update(text, type, options), close() }.
+*/
+const TOAST_ICONS = {
+	success: 'fa-circle-check', error: 'fa-circle-exclamation', info: 'fa-circle-info',
+	warning: 'fa-triangle-exclamation', loading: 'fa-spinner fa-spin-pulse'
+};
+
+function showToast(text, type = 'info', options = {}) {
 	let box = document.querySelector('.toasts');
 	if (!box) {
 		box = document.createElement('div');
 		box.className = 'toasts';
+		box.setAttribute('aria-live', 'polite');
 		document.body.appendChild(box);
 	}
-	const icons = { success: 'fa-circle-check', error: 'fa-circle-exclamation', info: 'fa-circle-info' };
-	const toast = document.createElement('div');
-	toast.className = 'toast toast--' + type;
-	toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
-	toast.innerHTML = '<i class="fa-solid ' + (icons[type] || icons.info) + '" aria-hidden="true"></i><span></span><button type="button" class="icon-btn" aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button>';
-	toast.querySelector('span').textContent = text;
-	const close = () => { toast.classList.add('is-leaving'); setTimeout(() => toast.remove(), 300); };
-	toast.querySelector('button').addEventListener('click', close);
-	box.appendChild(toast);
-	setTimeout(close, type === 'error' ? 8000 : 4000);
+	let toast = options.id ? box.querySelector('.toast[data-toast-id="' + CSS.escape(options.id) + '"]:not(.is-leaving)') : null;
+	if (!toast) {
+		toast = document.createElement('div');
+		toast.innerHTML = '<i aria-hidden="true"></i><span></span><button type="button" class="icon-btn" aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button>';
+		if (options.id) toast.dataset.toastId = options.id;
+		toast.querySelector('button').addEventListener('click', () => close());
+		box.appendChild(toast);
+	}
+	let timer = null;
+	const close = () => {
+		clearTimeout(toast._timer);
+		toast.classList.add('is-leaving');
+		setTimeout(() => toast.remove(), 300);
+	};
+	const render = (newText, newType = 'info', newOptions = {}) => {
+		toast.className = 'toast toast--' + newType;
+		toast.setAttribute('role', newType === 'error' ? 'alert' : 'status');
+		toast.firstElementChild.className = 'fa-solid ' + (TOAST_ICONS[newType] || TOAST_ICONS.info);
+		const span = toast.querySelector('span');
+		span.textContent = newText;
+		if (newOptions.detail) {
+			const small = document.createElement('small');
+			small.textContent = newOptions.detail;
+			span.appendChild(small);
+		}
+		if (newOptions.action) {
+			const action = document.createElement('button');
+			action.type = 'button';
+			action.className = 'toast__action';
+			action.textContent = newOptions.action.label;
+			action.addEventListener('click', () => { newOptions.action.onClick(); close(); });
+			span.appendChild(action);
+		}
+		clearTimeout(toast._timer);
+		const duration = newOptions.duration ?? (newType === 'loading' ? 0 : newType === 'error' ? 8000 : 4500);
+		if (duration > 0) toast._timer = setTimeout(close, duration);
+	};
+	render(text, type, options);
+	return { update: render, close };
 }
+
+/* Footer: back to the top of the page */
+document.addEventListener('DOMContentLoaded', () => {
+	const top = document.getElementById('backToTop');
+	if (top) top.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+});
 
 /* Any button with data-dialog-close closes its <dialog>; a click on the backdrop too */
 document.addEventListener('click', (event) => {

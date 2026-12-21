@@ -30,9 +30,7 @@ let routeLines = [];
 let routeResult = null;  // { routes: [{ duration, distance, summary, path, steps }] }
 let favorites = [];      // favourite parkings of the user (PHP/favorites.php)
 
-// Search parameters (filters)
-let searchRadius = 1;
-let nbMaxResults = 10;
+// Search parameters: see the filters in JS/explore.js
 
 function isLoggedIn() {
 	return Boolean(window.PARKOTOP && window.PARKOTOP.loggedIn);
@@ -41,25 +39,19 @@ function isLoggedIn() {
 /* ===================== Messages ===================== */
 
 /*
-	Show a message over the map. type: "loading", "error", "info" (or true for an error);
-	an empty text hides it. Info messages hide by themselves.
+	Progress of the current search, as a notification. type: "loading", "error", "success", "warning"
+	or "info" (true/false are accepted for error/info); an empty text closes it.
 */
-let messageTimer = null;
-function setSearchMessage(text, type = 'info') {
-	const box = document.getElementById('searchMsgBox');
-	if (!box) {
-		return;
-	}
+let searchToast = null;
+function setSearchMessage(text, type = 'info', options = {}) {
 	if (type === true) type = 'error';
 	if (type === false) type = 'info';
-	clearTimeout(messageTimer);
-	box.textContent = text;
-	box.classList.toggle('is-error', type === 'error');
-	box.classList.toggle('is-loading', type === 'loading');
-	box.hidden = (text === '');
-	if (text !== '' && type !== 'loading') {
-		messageTimer = setTimeout(() => { box.hidden = true; }, type === 'error' ? 7000 : 3500);
+	if (text === '') {
+		if (searchToast) searchToast.close();
+		searchToast = null;
+		return;
 	}
+	searchToast = notify('search', text, type, options);
 }
 
 /* ===================== Formatting ===================== */
@@ -98,25 +90,29 @@ function paymentBadges(parking, short = false) {
 
 /* ===================== Position ===================== */
 
-async function refreshUserLocation() {
+async function refreshUserLocation(quiet = false) {
 	if (!navigator.geolocation) {
-		setSearchMessage("La géolocalisation n'est pas disponible dans ce navigateur", 'error');
+		if (!quiet) notify('location', "La géolocalisation n'est pas disponible dans ce navigateur", 'error');
 		return;
 	}
+	const toast = quiet ? null : notify('location', 'Localisation en cours…', 'loading');
 	try {
 		const pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, GEOLOCATION_OPTIONS));
 		userLocation.lat = pos.coords.latitude;
 		userLocation.lng = pos.coords.longitude;
 		placeUserMarker();
+		if (toast) toast.update('Position trouvée', 'success', { detail: 'Précision : environ ' + formatDistance(pos.coords.accuracy), duration: 2500 });
 	} catch (error) {
 		const reasons = {
 			1: "vous avez refusé l'accès à votre position.",
 			2: 'votre navigateur ne trouve pas votre position.',
 			3: "votre navigateur n'a pas trouvé votre position à temps (fréquent avec Firefox sur Linux)."
 		};
-		setSearchMessage('Position indisponible : ' + (reasons[error.code] || error.message) + ' Tapez plutôt une adresse.', 'error');
-		const input = document.getElementById('search-address-text');
-		if (input) input.focus();
+		if (!quiet) {
+			notify('location', 'Position indisponible', 'error', { detail: (reasons[error.code] || error.message) + ' Tapez plutôt une adresse.' });
+			const input = document.getElementById('search-address-text');
+			if (input) input.focus();
+		}
 	}
 }
 
@@ -127,67 +123,94 @@ function hasUserLocation() {
 /* ===================== Searches ===================== */
 
 /*
+	The last search: "near" (around the user), "address" (around a typed address),
+	"map" (around the middle of the map) or "area" (a whole town). Distances and the sort
+	use the searched address for "address" searches, and the user's position otherwise.
+*/
+let lastSearch = null;
+
+const SOURCE_LABELS = {
+	local: 'Données locales (instantané)',
+	overpass: 'OpenStreetMap',
+	nominatim: 'Mode secours : serveurs OpenStreetMap chargés, moins de résultats'
+};
+
+/*
 	Run a parking search and show the results
 */
-async function runParkingSearch(center, areaName) {
+async function runParkingSearch(center, areaName, search) {
+	lastSearch = search;
 	searchCenter = center;
-	setSearchMessage('Recherche des parkings…', 'loading');
+	hideSearchHere();
+	const where = search.mode === 'address' ? ' autour de « ' + search.label + ' »' : search.mode === 'area' ? ' dans ' + areaName : search.mode === 'map' ? ' dans cette zone' : ' autour de vous';
+	setSearchMessage('Recherche des parkings' + where + '…', 'loading', { detail: 'Rayon ' + formatDistance(filters.radius * 1000) + ' · ' + filters.max + ' résultats au plus' });
+	const started = performance.now();
 	try {
-		const data = await getParkingsData(center, userLocation, areaName, searchRadius, nbMaxResults);
-		showResults(data);
+		const data = await getParkingsData(center, userLocation, areaName, filters.radius, filters.max);
+		const seconds = ((performance.now() - started) / 1000).toFixed(1).replace('.', ',');
+		showResults(data, seconds);
 	} catch (err) {
-		setSearchMessage('Les parkings n\'ont pas pu être récupérés : ' + err.message, 'error');
+		setSearchMessage('Les parkings n\'ont pas pu être récupérés', 'error', {
+			detail: err.message,
+			action: { label: 'Réessayer', onClick: () => repeatLastSearch() }
+		});
 	}
+}
+
+/* Search again with the same place (after a filter change) */
+async function repeatLastSearch() {
+	if (!lastSearch) return;
+	if (lastSearch.mode === 'near') await searchNearUser();
+	else if (lastSearch.mode === 'area') await runParkingSearch({ lat: null, lng: null }, lastSearch.area, lastSearch);
+	else await runParkingSearch(searchCenter, '', lastSearch);
 }
 
 /*
 	Parkings around the user's position
 */
 async function searchNearUser() {
-	setSearchMessage('Récupération de votre position…', 'loading');
 	await refreshUserLocation();
 	if (!hasUserLocation()) {
 		return; // the reason is already shown
 	}
 	removeAddressMarker();
-	await runParkingSearch({ lat: userLocation.lat, lng: userLocation.lng }, '');
+	await runParkingSearch({ lat: userLocation.lat, lng: userLocation.lng }, '', { mode: 'near' });
 }
 
-/*
-	Apply the filters (radius, maximum, area) and search again
-*/
-async function getSearchFilters() {
-	readFilters();
+/* "Zone" list: a whole town, or back to the searched place */
+async function onAreaChange() {
 	const areaName = document.getElementById('selectSearchParams').value;
 	if (areaName === 'null' || areaName === '') {
-		// No area: search again around the last point (or around the user)
-		if (searchCenter && !hasUserLocationAt(searchCenter)) {
-			await runParkingSearch(searchCenter, '');
-		} else {
-			await searchNearUser();
-		}
+		await repeatLastSearch();
 		return;
 	}
 	// The user's position is only used for the distances: don't wait for it
-	refreshUserLocation();
+	refreshUserLocation(true);
 	removeAddressMarker();
-	// ["ref:INSEE"] keeps only French administrative areas (there are other "Paris" in the world)
-	await runParkingSearch({ lat: null, lng: null }, areaName);
+	await runParkingSearch({ lat: null, lng: null }, areaName, { mode: 'area', area: areaName });
 }
 
-function hasUserLocationAt(pos) {
-	return hasUserLocation() && pos.lat === userLocation.lat && pos.lng === userLocation.lng;
+/* Radius or number of results changed: search again if something was searched */
+function onSearchFiltersChange() {
+	if (lastSearch) {
+		repeatLastSearch();
+	} else {
+		notify('filters', 'Filtres enregistrés', 'info', { detail: 'Ils seront utilisés pour la prochaine recherche.', duration: 2500 });
+	}
 }
 
-function readFilters() {
-	const max = Number(document.getElementById('nbMaxSlider').value);
-	const radius = Number(document.getElementById('distanceSlider').value);
-	if (Number.isFinite(max) && max >= 1) nbMaxResults = max;
-	if (Number.isFinite(radius) && radius >= 0.5) searchRadius = radius;
+/* A refine filter changed: filter the current results again (no new request) */
+function onRefineFiltersChange() {
+	if (!parkings.length) return;
+	renderResults();
+	placeParkingMarkers(false);
+	const shown = visibleParkings().length;
+	const total = parkings.filter((p) => !p.fromFavorites).length;
+	notify('filters', shown === total ? 'Tous les parkings sont affichés' : plural(shown, 'parking') + ' sur ' + total + ' correspondent', shown ? 'info' : 'warning', { duration: 2500 });
 }
 
 /*
-	Coordinates of an address (OpenStreetMap Nominatim through PHP/overpass.php, France only)
+	Coordinates of an address (OpenStreetMap Nominatim through PHP/overpass.php)
 */
 async function getCoordFromAddress(address) {
 	// Through the server: shared cache, and Nominatim is called at its pace
@@ -212,17 +235,16 @@ async function getParkingsNearAddress(address) {
 	}
 	const input = document.getElementById('search-address-text');
 	if (input) input.classList.remove('is-invalid');
-	readFilters();
-	// The user's position is only used for the distances and the routes: don't wait for it
-	refreshUserLocation().then(() => { if (parkings.length) renderResults(); });
+	// The user's position is only used for the routes: don't wait for it
+	refreshUserLocation(true).then(() => { if (parkings.length) renderResults(); });
 
-	setSearchMessage('Recherche de l\'adresse…', 'loading');
+	setSearchMessage('Recherche de l\'adresse « ' + address + ' »…', 'loading');
 	let coord;
 	try {
 		coord = await getCoordFromAddress(address);
 	} catch (err) {
 		if (err.message === 'Adresse non trouvée') {
-			setSearchMessage('Adresse introuvable en France : « ' + address + ' »', 'error');
+			setSearchMessage('Adresse introuvable : « ' + address + ' »', 'error', { detail: 'Vérifiez l\'orthographe ou ajoutez la ville.' });
 			if (input) input.classList.add('is-invalid');
 		} else {
 			setSearchMessage(err.message, 'error');
@@ -230,7 +252,7 @@ async function getParkingsNearAddress(address) {
 		return;
 	}
 	placeAddressMarker(coord, address);
-	await runParkingSearch({ lat: coord.lat, lng: coord.lng }, '');
+	await runParkingSearch({ lat: coord.lat, lng: coord.lng }, '', { mode: 'address', label: address, place: coord.label });
 }
 
 /* Search form of the panel */
@@ -245,28 +267,59 @@ function searchAddressFromPanel() {
 
 /* ===================== Results ===================== */
 
-function showResults(data) {
+function showResults(data, seconds) {
 	clearRoutes();
 	parkings = data.filter((parking) => !parking.fromFavorites);
 	selectedIndex = -1;
 	parkings.forEach((parking, i) => { parking.rank = i + 1; });
 
+	const shown = visibleParkings().length;
 	if (data.length === 0) {
-		setSearchMessage('Aucun parking public trouvé ici. Essayez une distance plus grande dans les filtres.', 'error');
+		setSearchMessage('Aucun parking public trouvé ici', 'warning', {
+			detail: filters.radius < 10 ? 'Essayez un rayon plus grand.' : 'Essayez un autre lieu.',
+			action: filters.radius < 10 ? { label: 'Chercher dans ' + formatDistance(nextRadius() * 1000), onClick: widenSearch } : null
+		});
 	} else {
-		setSearchMessage(data.length + (data.length > 1 ? ' parkings trouvés' : ' parking trouvé'));
+		const hidden = data.length - shown;
+		setSearchMessage(plural(data.length, 'parking') + ' trouvé' + (data.length > 1 ? 's' : '') + ' en ' + seconds + ' s', hidden === data.length ? 'warning' : 'success', {
+			detail: (SOURCE_LABELS[data.source] || '') + (hidden ? ' · ' + hidden + ' masqué' + (hidden > 1 ? 's' : '') + ' par vos filtres' : ''),
+			duration: data.source === 'nominatim' ? 7000 : 4000
+		});
 	}
+	document.getElementById('sideBarContent').classList.toggle('has-results', parkings.length > 0);
 	renderResults();
 	placeParkingMarkers(true);
 	showView('results');
 	setSheet('');
 }
 
-/* Distance shown for a parking: from the user if known, else from the searched point */
+const RADIUS_STEPS = [0.5, 1, 2, 5, 10];
+function nextRadius() {
+	return RADIUS_STEPS.find((r) => r > filters.radius) || 10;
+}
+function widenSearch() {
+	filters.radius = nextRadius();
+	saveFilters();
+	syncFilterControls();
+	repeatLastSearch();
+}
+
+/* Results that pass the refine filters (indexes in `parkings`) */
+function visibleParkings() {
+	return parkings.map((parking, i) => i).filter((i) => !parkings[i].fromFavorites && passesFilters(parkings[i]));
+}
+
+/* Point the distances are measured from: the searched address, else the user, else the searched point */
+function distanceOrigin() {
+	if (lastSearch && lastSearch.mode === 'address' && searchCenter && searchCenter.lat != null) return { point: searchCenter, from: 'de l\'adresse' };
+	if (hasUserLocation()) return { point: userLocation, from: 'de vous' };
+	if (searchCenter && searchCenter.lat != null) return { point: searchCenter, from: 'du lieu' };
+	return null;
+}
+
 function displayedDistance(parking) {
-	if (hasUserLocation()) return { meters: distMeters(parking.pos, userLocation), from: 'de vous' };
-	if (searchCenter && searchCenter.lat != null) return { meters: distMeters(parking.pos, searchCenter), from: 'du lieu' };
-	return { meters: -1, from: '' };
+	const origin = distanceOrigin();
+	return origin ? { meters: distMeters(parking.pos, origin.point), from: origin.from } : { meters: -1, from: '' };
 }
 
 function renderResults() {
@@ -282,12 +335,19 @@ function renderResults() {
 		empty.querySelector('strong').textContent = searchCenter ? 'Aucun parking trouvé' : 'Trouvez un parking';
 		return;
 	}
-	document.getElementById('resultsCount').textContent = found + (found > 1 ? ' parkings' : ' parking');
+	const order = visibleParkings();
+	document.getElementById('resultsCount').textContent = plural(order.length, 'parking');
+	const origin = distanceOrigin();
+	const hidden = found - order.length;
+	document.getElementById('resultsSub').textContent =
+		(origin ? 'Distances ' + origin.from + (lastSearch && lastSearch.mode === 'address' ? ' « ' + lastSearch.label + ' »' : '') : '')
+		+ (hidden ? (origin ? ' · ' : '') + hidden + ' masqué' + (hidden > 1 ? 's' : '') : '');
+	renderActiveFilters(onRefineFiltersChange);
+	document.getElementById('resultsFiltered').hidden = order.length > 0;
 
 	const sort = document.getElementById('resultsSort').value;
-	const order = parkings.map((parking, i) => i).filter((i) => !parkings[i].fromFavorites);
 	if (sort === 'capacity') order.sort((a, b) => parkings[b].capacity - parkings[a].capacity);
-	else if (sort === 'free') order.sort((a, b) => (parkings[a].fee == 0 ? 0 : 1) - (parkings[b].fee == 0 ? 0 : 1) || a - b);
+	else if (sort === 'free') order.sort((a, b) => (parkings[a].fee == 0 ? 0 : 1) - (parkings[b].fee == 0 ? 0 : 1) || displayedDistance(parkings[a]).meters - displayedDistance(parkings[b]).meters);
 	else order.sort((a, b) => displayedDistance(parkings[a]).meters - displayedDistance(parkings[b]).meters);
 
 	list.replaceChildren();
@@ -299,8 +359,8 @@ function renderResults() {
 			'<button type="button" class="result' + (i === selectedIndex ? ' is-selected' : '') + '" data-index="' + i + '">'
 			+ '<span class="result__pin" aria-hidden="true">' + parking.rank + '</span>'
 			+ '<span class="result__main"><span class="result__name">' + escapeHtml(parkingName(parking)) + '</span>'
-			+ '<span class="result__meta"><span class="badge"><i class="fa-solid fa-car" aria-hidden="true"></i>' + parking.capacity + ' places</span>' + paymentBadges(parking, true) + '</span></span>'
-			+ '<span class="result__dist">' + escapeHtml(formatDistance(dist.meters)) + '<small>' + dist.from + '</small></span>'
+			+ '<span class="result__meta"><span class="badge"><i class="fa-solid fa-car" aria-hidden="true"></i>' + parking.capacity + ' places</span>' + paymentBadges(parking, true) + openingBadge(parking) + '</span></span>'
+			+ '<span class="result__dist">' + escapeHtml(formatDistance(dist.meters)) + '<small>' + escapeHtml(dist.from) + '</small></span>'
 			+ '</button>';
 		li.firstChild.addEventListener('click', () => selectParking(i));
 		li.firstChild.addEventListener('mouseenter', () => bounceMarker(i));
@@ -330,20 +390,22 @@ async function selectParking(index) {
 	clearRoutes();
 	refreshMarkerIcons();
 	if (map) {
-		map.panTo(parking.pos);
-		if (map.getZoom() < 16) map.setZoom(16);
+		showOnMap(parking.pos, Math.max(map.getZoom(), 16));
 	}
+	const stillSelected = () => selectedIndex === index;
 
 	document.getElementById('titleParkSelected').textContent = parkingName(parking);
-	document.getElementById('paymentSelectedParking').innerHTML = paymentBadges(parking);
+	document.getElementById('paymentSelectedParking').innerHTML = openingBadge(parking) + paymentBadges(parking);
 	document.getElementById('capacitySelectedParking').textContent = parking.capacity > 0 ? parking.capacity + ' places' : 'Inconnue';
-	const dist = displayedDistance(parking);
-	document.getElementById('distanceSelectedParking').textContent = dist.meters >= 0 ? formatDistance(dist.meters) + ' ' + dist.from : '—';
+	document.getElementById('distanceSelectedParking').textContent = distanceText(parking);
 	document.getElementById('openingHoursSelectedParking').textContent = formatOpeningHours(parking.openingHours);
-	document.getElementById('externalNavLink').href = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + parking.pos.lat + ',' + parking.pos.lng;
+	setExternalLinks(parking);
+	renderExtraFacts(parking);
+	document.getElementById('occupancyBox').hidden = true;
 	updateFavoriteButton();
 	showView('details');
 	setSheet('');
+	showParkingPhoto(parking, stillSelected);
 
 	// Address (server side geocoding, fetched once per parking)
 	const addressBox = document.getElementById('addressSelectedParking');
@@ -356,12 +418,22 @@ async function selectParking(index) {
 		} catch (err) {
 			parking.address = { formatted: 'Adresse inconnue' };
 		}
-		if (selectedIndex === index) addressBox.textContent = parking.address.formatted;
+		if (stillSelected()) addressBox.textContent = parking.address.formatted;
 	}
 	// Remember the parking for the "add to my history" page
 	setCurrentParkingInSession(parking);
 
 	showAvailability(parking, index);
+	showOccupancyChart(parking, stillSelected);
+}
+
+/* "120 m de l'adresse · 3,4 km de vous" */
+function distanceText(parking) {
+	const parts = [];
+	const dist = displayedDistance(parking);
+	if (dist.meters >= 0) parts.push(formatDistance(dist.meters) + ' ' + dist.from);
+	if (lastSearch && lastSearch.mode === 'address' && hasUserLocation()) parts.push(formatDistance(distMeters(parking.pos, userLocation)) + ' de vous');
+	return parts.length ? parts.join(' · ') : '—';
 }
 
 function showAvailability(parking, index) {
@@ -537,6 +609,15 @@ function openFavorite(fav) {
 
 /* ===================== Routes ===================== */
 
+// Walking route from the parking to the searched address (FOSSGIS servers, no key)
+const WALK_URL = 'https://routing.openstreetmap.de/routed-foot/route/v1/driving/';
+const WALK_SPEED = 1.3; // m/s, about 4.7 km/h
+
+let walkLine = null;
+let walkLeg = null;
+let stepMarker = null;
+let avoidTolls = false;
+
 function formatDuration(seconds) {
 	const minutes = Math.max(1, Math.round(seconds / 60));
 	if (minutes < 60) return minutes + ' min';
@@ -572,30 +653,83 @@ function stepText(step) {
 	}
 }
 
+/* Icon of an OSRM maneuver (Font Awesome name and an optional rotation class) */
+function stepIcon(step) {
+	const m = step.maneuver || {};
+	if (m.type === 'depart') return 'fa-car-side';
+	if (m.type === 'arrive') return 'fa-square-parking';
+	if (m.type === 'roundabout' || m.type === 'rotary' || m.type === 'exit roundabout' || m.type === 'exit rotary') return 'fa-rotate-right';
+	if (m.type === 'merge') return 'fa-code-merge';
+	if (m.type === 'fork') return 'fa-code-fork';
+	if (m.type === 'on ramp' || m.type === 'off ramp') return 'fa-road';
+	const icons = {
+		'left': 'fa-arrow-left', 'sharp left': 'fa-arrow-left', 'slight left': 'fa-arrow-up step-icon--left',
+		'right': 'fa-arrow-right', 'sharp right': 'fa-arrow-right', 'slight right': 'fa-arrow-up step-icon--right',
+		'uturn': 'fa-arrow-rotate-left', 'straight': 'fa-arrow-up'
+	};
+	return icons[m.modifier] || 'fa-arrow-up';
+}
+
+/* Icon of a Google maneuver (TURN_LEFT, ROUNDABOUT_RIGHT…) */
+function googleStepIcon(maneuver, first, last) {
+	if (first) return 'fa-car-side';
+	if (last) return 'fa-square-parking';
+	const m = String(maneuver || '');
+	if (m.startsWith('ROUNDABOUT')) return 'fa-rotate-right';
+	if (m === 'MERGE') return 'fa-code-merge';
+	if (m.startsWith('FORK')) return 'fa-code-fork';
+	if (m.startsWith('RAMP')) return 'fa-road';
+	if (m.startsWith('UTURN')) return 'fa-arrow-rotate-left';
+	if (m === 'TURN_SLIGHT_LEFT') return 'fa-arrow-up step-icon--left';
+	if (m === 'TURN_SLIGHT_RIGHT') return 'fa-arrow-up step-icon--right';
+	if (m.endsWith('LEFT')) return 'fa-arrow-left';
+	if (m.endsWith('RIGHT')) return 'fa-arrow-right';
+	return 'fa-arrow-up';
+}
+
+/* Plain value of a LatLng, LatLngAltitude or literal */
+function plainPoint(point) {
+	if (!point) return null;
+	const lat = typeof point.lat === 'function' ? point.lat() : point.lat;
+	const lng = typeof point.lng === 'function' ? point.lng() : point.lng;
+	return { lat: Number(lat), lng: Number(lng) };
+}
+
 /* Routes from Google (Routes API), in the shape used by the panel */
 async function googleRoutes(from, to) {
 	const { Route } = await google.maps.importLibrary('routes');
-	const { routes } = await Route.computeRoutes({
+	const request = {
 		origin: from,
 		destination: to,
 		travelMode: 'DRIVING',
 		computeAlternativeRoutes: true,
 		language: 'fr',
 		fields: ['path', 'legs', 'distanceMeters', 'durationMillis', 'description']
-	});
+	};
+	if (avoidTolls) request.routeModifiers = { avoidTolls: true };
+	const { routes } = await Route.computeRoutes(request);
 	if (!routes || !routes.length) throw new Error('aucun trajet trouvé');
-	return routes.map((route) => ({
-		duration: (route.durationMillis || 0) / 1000,
-		distance: route.distanceMeters || 0,
-		summary: route.description || '',
-		path: (route.path || []).map((p) => ({ lat: p.lat, lng: p.lng })),
-		steps: ((route.legs[0] && route.legs[0].steps) || []).map((step) => ({ text: step.instructions || '', distance: step.distanceMeters || 0 }))
-	}));
+	return routes.map((route) => {
+		const steps = (route.legs[0] && route.legs[0].steps) || [];
+		return {
+			duration: (route.durationMillis || 0) / 1000,
+			distance: route.distanceMeters || 0,
+			summary: route.description || '',
+			path: (route.path || []).map(plainPoint),
+			steps: steps.map((step, i) => ({
+				text: step.instructions || '',
+				icon: googleStepIcon(step.maneuver, i === 0, false),
+				distance: step.distanceMeters || 0,
+				location: plainPoint(step.startLocation)
+			})).concat([{ text: 'Vous êtes arrivé au parking', icon: googleStepIcon('', false, true), distance: 0, location: plainPoint(to) }])
+		};
+	});
 }
 
 /* Routes from the public OSRM server, in the same shape */
 async function osrmRoutes(from, to) {
-	const url = OSRM_URL + from.lng + ',' + from.lat + ';' + to.lng + ',' + to.lat + '?overview=full&geometries=geojson&steps=true&alternatives=true';
+	const url = OSRM_URL + from.lng + ',' + from.lat + ';' + to.lng + ',' + to.lat
+		+ '?overview=full&geometries=geojson&steps=true&alternatives=true' + (avoidTolls ? '&exclude=toll' : '');
 	const response = await fetch(url);
 	const result = await response.json();
 	if (!response.ok || result.code !== 'Ok' || !result.routes.length) {
@@ -606,72 +740,144 @@ async function osrmRoutes(from, to) {
 		distance: route.distance,
 		summary: (route.legs[0] && route.legs[0].summary) || '',
 		path: route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng })),
-		steps: route.legs[0].steps.map((step) => ({ text: stepText(step), distance: step.distance }))
+		steps: route.legs[0].steps.map((step) => ({
+			text: stepText(step),
+			icon: stepIcon(step),
+			distance: step.distance,
+			location: step.maneuver && step.maneuver.location ? { lat: step.maneuver.location[1], lng: step.maneuver.location[0] } : null
+		}))
 	}));
+}
+
+/* Google first; if the Routes API can't be used (not enabled, quota…), the free OSRM server */
+async function fetchCarRoutes(parking) {
+	const from = { lat: userLocation.lat, lng: userLocation.lng };
+	if (mapLibs) {
+		try {
+			return await googleRoutes(from, parking.pos);
+		} catch (err) { /* OSRM below */ }
+	}
+	return osrmRoutes(from, parking.pos);
+}
+
+/* Walk from the parking to the searched address: a real walking route if possible, else a straight line */
+async function fetchWalkLeg(parking) {
+	if (!lastSearch || lastSearch.mode !== 'address' || !searchCenter) return null;
+	const straight = distMeters(parking.pos, searchCenter);
+	if (straight < 30) return null; // the parking is at the address
+	try {
+		const response = await fetch(WALK_URL + parking.pos.lng + ',' + parking.pos.lat + ';' + searchCenter.lng + ',' + searchCenter.lat + '?overview=full&geometries=geojson');
+		const result = await response.json();
+		if (response.ok && result.code === 'Ok' && result.routes.length) {
+			const route = result.routes[0];
+			return { distance: route.distance, duration: route.distance / WALK_SPEED, points: route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng })) };
+		}
+	} catch (err) { /* the straight line below is good enough */ }
+	const distance = straight * 1.25; // streets are rarely straight
+	return { distance, duration: distance / WALK_SPEED, points: [{ lat: parking.pos.lat, lng: parking.pos.lng }, { lat: searchCenter.lat, lng: searchCenter.lng }], estimated: true };
 }
 
 async function showRoutes() {
 	const parking = parkings[selectedIndex];
 	if (!parking) return;
+	const index = selectedIndex;
 	if (!hasUserLocation()) {
-		setSearchMessage('Récupération de votre position…', 'loading');
 		await refreshUserLocation();
 		if (!hasUserLocation()) return;
 	}
-	setSearchMessage('Calcul de l\'itinéraire…', 'loading');
+	const toast = notify('route', 'Calcul de l\'itinéraire…', 'loading', { detail: 'Vers ' + parkingName(parking) });
 	clearRoutes();
-	const from = { lat: userLocation.lat, lng: userLocation.lng };
-	let routes = null;
 	try {
-		if (!mapLibs) throw new Error('Google Maps non chargé');
-		routes = await googleRoutes(from, parking.pos);
-	} catch (e) {
-		// Routes API not enabled for the key, quota reached…: the free OSRM server takes over
+		let result;
 		try {
-			routes = await osrmRoutes(from, parking.pos);
-		} catch (e2) {
-			setSearchMessage('L\'itinéraire n\'a pas pu être calculé (' + e2.message + '). Essayez « Ouvrir dans Maps ».', 'error');
-			return;
+			result = await fetchCarRoutes(parking);
+		} catch (err) {
+			if (!avoidTolls) throw err;
+			avoidTolls = false; // some servers can't avoid tolls: route without the option
+			document.getElementById('avoidTolls').setAttribute('aria-pressed', 'false');
+			notify('tolls', 'Impossible d\'éviter les péages ici : itinéraire normal', 'warning');
+			result = await fetchCarRoutes(parking);
 		}
-	}
-	routeResult = { routes: routes.slice(0, ROUTE_COLORS.length) };
-	if (map) {
-		for (let i = routeResult.routes.length - 1; i >= 0; i--) {
-			routeLines[i] = new google.maps.Polyline({
-				path: routeResult.routes[i].path,
-				strokeColor: ROUTE_COLORS[i],
-				strokeWeight: 6,
-				strokeOpacity: 0.9,
-				map: map
-			});
+		walkLeg = await fetchWalkLeg(parking);
+		if (selectedIndex !== index) return;
+		routeResult = { routes: result.slice(0, ROUTE_COLORS.length) };
+		result = routeResult;
+		if (map) {
+			for (let i = result.routes.length - 1; i >= 0; i--) { // the first route is drawn last, on top
+				routeLines[i] = new google.maps.Polyline({ path: result.routes[i].path, strokeColor: ROUTE_COLORS[i], strokeWeight: 6, strokeOpacity: 0.9, map: map });
+			}
+			if (walkLeg) {
+				// Dotted line: Google draws dashes with repeated symbols
+				walkLine = new google.maps.Polyline({
+					path: walkLeg.points,
+					strokeOpacity: 0,
+					icons: [{ icon: { path: google.maps.SymbolPath.CIRCLE, scale: 2.5, fillOpacity: 1, fillColor: themeColor('--success') || '#0f8a55', strokeOpacity: 0 }, offset: '0', repeat: '11px' }],
+					zIndex: 3,
+					map: map
+				});
+			}
 		}
+		renderRouteChoices();
+		selectRoute(0);
+		if (map && result.routes[0].path.length) {
+			const bounds = new google.maps.LatLngBounds();
+			result.routes[0].path.forEach((point) => bounds.extend(point));
+			if (walkLeg) walkLeg.points.forEach((point) => bounds.extend(point));
+			map.fitBounds(bounds, fitPadding());
+		}
+		const route = result.routes[0];
+		const total = route.duration + (walkLeg ? walkLeg.duration : 0);
+		toast.update('Itinéraire prêt : ' + formatDuration(route.duration) + ' en voiture', 'success', {
+			detail: (walkLeg ? '+ ' + formatDuration(walkLeg.duration) + ' à pied · ' : '') + 'arrivée vers ' + formatClock(new Date(Date.now() + total * 1000)),
+			duration: 5000
+		});
+		document.getElementById('routeBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+	} catch (e) {
+		toast.update('L\'itinéraire n\'a pas pu être calculé', 'error', {
+			detail: e.message + '. Essayez « Ouvrir dans » Google Maps ou Waze.',
+			action: { label: 'Réessayer', onClick: showRoutes }
+		});
 	}
-	renderRouteChoices();
-	selectRoute(0);
-	if (map && routeResult.routes[0].path.length) {
-		const bounds = new google.maps.LatLngBounds();
-		routeResult.routes[0].path.forEach((p) => bounds.extend(p));
-		map.fitBounds(bounds, fitPadding());
-	}
-	setSearchMessage('');
 }
 
 function renderRouteChoices() {
 	const list = document.getElementById('routesList');
 	list.replaceChildren();
+	const walk = walkLeg ? walkLeg.duration : 0;
 	routeResult.routes.slice(0, ROUTE_COLORS.length).forEach((route, i) => {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.className = 'route';
 		button.style.setProperty('--route-clr', ROUTE_COLORS[i]);
 		button.setAttribute('aria-pressed', 'false');
-		button.innerHTML = '<span class="route__dot" aria-hidden="true"></span><strong></strong><span></span>';
+		button.innerHTML = '<span class="route__dot" aria-hidden="true"></span><strong></strong><span></span><em></em>';
 		button.querySelector('strong').textContent = formatDuration(route.duration);
-		button.querySelector('span:last-child').textContent = formatDistance(route.distance) + (route.summary ? ' · par ' + route.summary : '');
+		button.querySelector('span:not(.route__dot)').textContent = formatDistance(route.distance) + (route.summary ? ' · par ' + route.summary : '');
+		button.querySelector('em').textContent = formatClock(new Date(Date.now() + (route.duration + walk) * 1000));
+		button.querySelector('em').title = 'Heure d\'arrivée' + (walk ? ' à l\'adresse' : '');
 		button.addEventListener('click', () => selectRoute(i));
 		list.appendChild(button);
 	});
 	document.getElementById('routeBox').hidden = false;
+}
+
+/* Summary of the chosen route: car, then walk to the address */
+function renderRouteSummary(route) {
+	const box = document.getElementById('routeSummary');
+	const now = Date.now();
+	const parkAt = new Date(now + route.duration * 1000);
+	const legs = [
+		['fa-car-side', formatDuration(route.duration), formatDistance(route.distance) + ' en voiture'],
+	];
+	if (walkLeg) {
+		legs.push(['fa-person-walking', formatDuration(walkLeg.duration), formatDistance(walkLeg.distance) + ' à pied' + (walkLeg.estimated ? ' (environ)' : '')]);
+	}
+	const arrival = new Date(parkAt.getTime() + (walkLeg ? walkLeg.duration * 1000 : 0));
+	box.innerHTML = legs.map(([icon, time, text]) =>
+		'<div class="route-leg"><i class="fa-solid ' + icon + '" aria-hidden="true"></i><strong>' + escapeHtml(time) + '</strong><span>' + escapeHtml(text) + '</span></div>'
+	).join('<i class="fa-solid fa-chevron-right route-leg__sep" aria-hidden="true"></i>')
+		+ '<p class="route-arrival"><i class="fa-regular fa-clock" aria-hidden="true"></i> Départ maintenant · garé à ' + formatClock(parkAt)
+		+ (walkLeg ? ' · à l\'adresse vers <strong>' + formatClock(arrival) + '</strong>' : ' · arrivée vers <strong>' + formatClock(arrival) + '</strong>') + '</p>';
 }
 
 /* Keep the chosen route in front and list its steps */
@@ -680,29 +886,63 @@ function selectRoute(index) {
 		if (line) line.setOptions({ strokeWeight: i === index ? 7 : 5, strokeOpacity: i === index ? 0.95 : 0.4, zIndex: i === index ? 2 : 1 });
 	});
 	document.querySelectorAll('#routesList .route').forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+	const route = routeResult.routes[index];
+	renderRouteSummary(route);
 
 	const steps = document.getElementById('stepsList');
 	steps.replaceChildren();
-	for (const step of routeResult.routes[index].steps) {
+	const addStep = (icon, text, distance, location, walking = false) => {
 		const li = document.createElement('li');
-		const text = document.createElement('span');
-		text.textContent = step.text;
-		const distance = document.createElement('span');
-		distance.textContent = step.distance > 0 ? formatDistance(step.distance) : '';
-		li.append(text, distance);
+		if (walking) li.className = 'is-walk';
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.innerHTML = '<i class="fa-solid ' + icon + ' step-icon" aria-hidden="true"></i><span></span><span class="step-distance"></span>';
+		button.children[1].textContent = text;
+		button.children[2].textContent = distance > 0 ? formatDistance(distance) : '';
+		button.addEventListener('click', () => focusStep(li, location));
+		li.appendChild(button);
 		steps.appendChild(li);
+	};
+	for (const step of route.steps) {
+		addStep(step.icon, step.text, step.distance, step.location);
 	}
+	if (walkLeg) {
+		addStep('fa-person-walking', 'Continuez à pied jusqu\'à « ' + lastSearch.label + ' »', walkLeg.distance, { lat: searchCenter.lat, lng: searchCenter.lng }, true);
+	}
+}
+
+/* Show a step on the map */
+function focusStep(li, location) {
+	document.querySelectorAll('#stepsList li').forEach((item) => item.classList.toggle('is-current', item === li));
+	if (!map || !location) return;
+	if (stepMarker) stepMarker.map = null;
+	const dot = document.createElement('div');
+	dot.className = 'step-dot';
+	stepMarker = new mapLibs.AdvancedMarkerElement({ map: map, position: location, content: dot, zIndex: 2500 });
+	showOnMap(location, Math.max(map.getZoom(), 17));
+}
+
+function toggleAvoidTolls() {
+	avoidTolls = !avoidTolls;
+	document.getElementById('avoidTolls').setAttribute('aria-pressed', String(avoidTolls));
+	if (routeResult) showRoutes();
 }
 
 function clearRoutes() {
 	routeLines.forEach((line) => { if (line) line.setMap(null); });
 	routeLines = [];
 	routeResult = null;
+	if (walkLine) walkLine.setMap(null);
+	walkLine = null;
+	walkLeg = null;
+	if (stepMarker) stepMarker.map = null;
+	stepMarker = null;
 	const box = document.getElementById('routeBox');
 	if (box) {
 		box.hidden = true;
 		document.getElementById('routesList').replaceChildren();
 		document.getElementById('stepsList').replaceChildren();
+		document.getElementById('routeSummary').replaceChildren();
 	}
 }
 
@@ -735,14 +975,19 @@ function placeParkingMarkers(fit) {
 	markers.forEach((marker) => { if (marker) marker.map = null; });
 	markers = [];
 	if (!map) return;
-	parkings.forEach((parking, i) => addParkingMarker(i));
-	if (fit && parkings.length > 0) {
+	const shown = parkings.map((parking, i) => i).filter((i) => parkings[i].fromFavorites || passesFilters(parkings[i]));
+	shown.forEach((i) => addParkingMarker(i));
+	if (fit && shown.length > 0) {
 		const bounds = new google.maps.LatLngBounds();
-		parkings.forEach((parking) => bounds.extend(parking.pos));
+		shown.forEach((i) => bounds.extend(parkings[i].pos));
 		if (searchCenter && searchCenter.lat != null) bounds.extend(searchCenter);
+		programmaticMove = true;
 		map.fitBounds(bounds, fitPadding());
 		// One parking only: don't zoom in too much
-		google.maps.event.addListenerOnce(map, 'idle', () => { if (map.getZoom() > 17) map.setZoom(17); });
+		google.maps.event.addListenerOnce(map, 'idle', () => {
+			if (map.getZoom() > 17) map.setZoom(17);
+			setTimeout(() => { programmaticMove = false; }, 300);
+		});
 	}
 }
 
@@ -753,6 +998,17 @@ function fitPadding() {
 	return mobile
 		? { top: 60, left: 30, right: 30, bottom: (panel ? panel.offsetHeight : 0) + 30 }
 		: { top: 70, left: (panel ? panel.offsetWidth : 0) + 60, right: 60, bottom: 60 };
+}
+
+/* Center a point in the part of the map the panel does not cover */
+function showOnMap(latlng, zoom) {
+	const mobile = window.matchMedia('(max-width: 820px)').matches;
+	const panel = document.getElementById('sideBarContent');
+	map.setCenter(latlng);
+	if (map.getZoom() !== zoom) map.setZoom(zoom);
+	if (!panel) return;
+	if (mobile) map.panBy(0, panel.offsetHeight / 2);
+	else map.panBy(-panel.offsetWidth / 2, 0);
 }
 
 function refreshMarkerIcons() {
@@ -797,8 +1053,7 @@ function removeAddressMarker() {
 async function addLocationToMap() {
 	await refreshUserLocation();
 	if (map && hasUserLocation()) {
-		map.panTo({ lat: userLocation.lat, lng: userLocation.lng });
-		map.setZoom(15);
+		showOnMap({ lat: userLocation.lat, lng: userLocation.lng }, 15);
 	}
 }
 
@@ -838,13 +1093,17 @@ function buildMap(theme) {
 	// Put back what was on the previous map
 	markers.forEach((marker) => { if (marker) marker.map = map; });
 	routeLines.forEach((line) => { if (line) line.setMap(map); });
+	if (walkLine) walkLine.setMap(map);
+	if (stepMarker) stepMarker.map = map;
 	if (userMarker) userMarker.map = map;
 	if (addressMarker) addressMarker.map = map;
+	watchMapMoves();
 }
 
 /* Map colors follow the site theme (called by theme.js) */
 function switchMapTheme(theme) {
 	if (mapLibs) buildMap(theme);
+	if (selectedIndex >= 0) refreshOccupancyTheme(parkings[selectedIndex]);
 }
 
 async function initMap() {
@@ -858,6 +1117,7 @@ async function initMap() {
 		]);
 		mapLibs = { Map, AdvancedMarkerElement };
 		buildMap(typeof currentTheme === 'function' ? currentTheme() : 'light');
+		initSearchHere();
 		// Results found before the map was ready
 		if (parkings.length) placeParkingMarkers(true);
 		placeUserMarker();
@@ -873,6 +1133,87 @@ function startPendingSearch() {
 	}
 }
 
+/* ===================== "Search this area" and covered regions ===================== */
+
+let searchHereButton = null;
+let programmaticMove = false;
+
+function hideSearchHere() {
+	if (searchHereButton) searchHereButton.hidden = true;
+}
+
+/* Shown when the user moves the map: search around the middle of what is visible */
+function initSearchHere() {
+	if (!map || searchHereButton) return;
+	searchHereButton = document.createElement('button');
+	searchHereButton.type = 'button';
+	searchHereButton.className = 'btn btn--solid btn--pill btn--sm search-here';
+	searchHereButton.style.setProperty('--clr', 'var(--clr-neutral)');
+	searchHereButton.innerHTML = '<i class="fa-solid fa-magnifying-glass-location" aria-hidden="true"></i> Rechercher dans cette zone';
+	searchHereButton.hidden = true;
+	document.querySelector('.explore__map').appendChild(searchHereButton);
+	searchHereButton.addEventListener('click', () => {
+		const center = plainPoint(map.getCenter());
+		const bounds = map.getBounds();
+		if (!bounds) return;
+		// Radius: the visible area, between 500 m and 10 km
+		const half = distMeters(center, { lat: bounds.getNorthEast().lat(), lng: center.lng }) / 1000;
+		filters.radius = RADIUS_STEPS.find((r) => r >= half) || 10;
+		saveFilters();
+		syncFilterControls();
+		removeAddressMarker();
+		runParkingSearch(center, '', { mode: 'map' });
+	});
+}
+
+/* Listeners of the current map (the map is built again when the theme changes) */
+function watchMapMoves() {
+	map.addListener('dragstart', hideSearchHere);
+	map.addListener('dragend', () => { if (searchHereButton && map.getZoom() >= 12) searchHereButton.hidden = false; });
+	map.addListener('zoom_changed', () => {
+		if (programmaticMove || !searchHereButton) return;
+		searchHereButton.hidden = map.getZoom() < 12;
+	});
+}
+
+/* "Europe/france/ile-de-france" -> "Ile de France" */
+function regionLabel(name) {
+	const last = String(name).split('/').pop().replace(/\.osm\.pbf$/, '');
+	const small = ['de', 'du', 'des', 'la', 'le', 'et', 'sur', 'and', 'of'];
+	return last.split(/[-_ ]+/).map((word, i) => (i > 0 && small.includes(word) ? word : word.charAt(0).toUpperCase() + word.slice(1))).join(' ');
+}
+
+/* Regions imported in the database: listed on the start screen, a click shows them on the map */
+async function loadCoverage() {
+	const box = document.getElementById('coverageBox');
+	if (!box) return;
+	let areas = [];
+	try {
+		const response = await fetch('./PHP/overpass.php?type=coverage');
+		if (response.ok) areas = (await response.json()).areas || [];
+	} catch (err) { /* optional */ }
+	const list = document.getElementById('coverageList');
+	list.replaceChildren();
+	for (const area of areas) {
+		const chip = document.createElement('button');
+		chip.type = 'button';
+		chip.className = 'chip';
+		chip.innerHTML = '<i class="fa-solid fa-location-dot" aria-hidden="true"></i><span></span>';
+		chip.querySelector('span').textContent = regionLabel(area.name);
+		chip.title = area.features.toLocaleString('fr-FR') + ' lieux importés le ' + new Date(area.importedAt.replace(' ', 'T')).toLocaleDateString('fr-FR');
+		chip.addEventListener('click', () => {
+			if (map) {
+				programmaticMove = true;
+				map.fitBounds(new google.maps.LatLngBounds({ lat: area.box[0], lng: area.box[1] }, { lat: area.box[2], lng: area.box[3] }), fitPadding());
+				google.maps.event.addListenerOnce(map, 'idle', () => { programmaticMove = false; if (searchHereButton) searchHereButton.hidden = false; });
+			}
+			notify('coverage', regionLabel(area.name), 'info', { detail: 'Zoomez sur un quartier puis « Rechercher dans cette zone », ou tapez une adresse.' });
+		});
+		list.appendChild(chip);
+	}
+	box.hidden = areas.length === 0;
+}
+
 /* ===================== Page setup ===================== */
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -880,18 +1221,21 @@ window.addEventListener('DOMContentLoaded', () => {
 	document.querySelector('.panel__handle').addEventListener('click', toggleMenuVisibility);
 	document.querySelector('.panel__search').addEventListener('submit', (event) => { event.preventDefault(); searchAddressFromPanel(); });
 	document.getElementById('nearMeButton').addEventListener('click', searchNearUser);
-	document.getElementById('filtersForm').addEventListener('submit', (event) => { event.preventDefault(); getSearchFilters(); });
-	for (const id of ['distanceSlider', 'nbMaxSlider']) {
-		const slider = document.getElementById(id);
-		slider.addEventListener('input', () => { slider.previousElementSibling.querySelector('output').value = slider.value; });
-	}
+	initFilters(onSearchFiltersChange, onRefineFiltersChange);
+	document.getElementById('selectSearchParams').addEventListener('change', onAreaChange);
 	const sort = document.getElementById('resultsSort');
 	if (!sort) return;
 	initMap();
-	sort.addEventListener('change', renderResults);
+	sort.addEventListener('change', () => {
+		renderResults();
+		notify('sort', 'Tri : ' + sort.options[sort.selectedIndex].text.toLowerCase(), 'info', { duration: 1800 });
+	});
+	document.getElementById('clearRefineFilters').addEventListener('click', () => document.getElementById('filtersReset').click());
 	document.getElementById('backToResults').addEventListener('click', backToResults);
 	document.getElementById('routeButton').addEventListener('click', showRoutes);
+	document.getElementById('avoidTolls').addEventListener('click', toggleAvoidTolls);
 	document.getElementById('favoriteButton').addEventListener('click', toggleFavorite);
+	document.getElementById('shareButton').addEventListener('click', () => { if (parkings[selectedIndex]) shareParking(parkings[selectedIndex]); });
 	document.getElementById('timerButton').addEventListener('click', () => {
 		const parking = parkings[selectedIndex];
 		if (typeof openTimerDialog === 'function') openTimerDialog(parking ? parkingName(parking) : '');
@@ -900,16 +1244,9 @@ window.addEventListener('DOMContentLoaded', () => {
 		tab.addEventListener('click', () => showView(tab.dataset.tab));
 	});
 
-	// Filters summary ("1 km · 10 max")
-	const radius = document.getElementById('distanceSlider');
-	const max = document.getElementById('nbMaxSlider');
-	const summary = () => {
-		document.getElementById('filtersSummary').textContent = String(radius.value).replace('.', ',') + ' km · ' + max.value + ' max';
-	};
-	radius.addEventListener('input', summary);
-	max.addEventListener('input', summary);
-	summary();
-
+	// Footer link "Mes favoris"
+	if (location.hash === '#favoris') showView('favorites');
 	loadFavorites();
+	loadCoverage();
 	startPendingSearch();
 });

@@ -8,7 +8,7 @@
 */
 function showInfo(text, isError = true) {
 	const infoBox = document.getElementById('infoBox');
-	infoBox.style.color = isError ? "red" : "green";
+	infoBox.className = text === "" ? "" : (isError ? "alert alert--error" : "alert alert--success");
 	infoBox.textContent = text;
 }
 
@@ -59,9 +59,11 @@ async function addToHistory() {
 
 		const popup = document.getElementById("popupAddToHistory");
 		popup.classList.add("open-popupAddToHistory");
-		document.getElementById("btnClosePopup").onclick = () => {
+		const closeButton = document.getElementById("btnClosePopup");
+		closeButton.onclick = () => {
 			popup.classList.remove("open-popupAddToHistory");
 		};
+		closeButton.focus();
 	} catch (err) {
 		console.error(err);
 		showInfo(err.message || "Une erreur est survenue, l'opération n'a pas été enregistrée");

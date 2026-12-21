@@ -103,11 +103,49 @@ function getPaymentMethod(data) {
 }
 
 /*
-  Build the URL of an Overpass API query (the query is URL-encoded)
+  Overpass API client.
+  The public servers are free but often busy: each request has a time limit,
+  is retried once when the server is overloaded (429/504), then sent to a second server.
 */
 
-function overpassUrl(query) {
-  return 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
+const OVERPASS_SERVERS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter'
+];
+const OVERPASS_TIMEOUT_MS = 30000;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function overpassFetch(query) {
+  // [timeout:25] asks the server to stop after 25 s instead of the default 180 s
+  const body = new URLSearchParams({ data: '[out:json][timeout:25];' + query });
+  let lastError = null;
+
+  for (const server of OVERPASS_SERVERS) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), OVERPASS_TIMEOUT_MS);
+      try {
+        const response = await fetch(server, { method: 'POST', body: body, signal: controller.signal });
+        if (response.ok) {
+          return await response.json();
+        }
+        lastError = new Error('Overpass API : HTTP ' + response.status);
+        if (response.status !== 429 && response.status !== 504) {
+          break; // not a "busy" error: try the next server
+        }
+        await sleep(1500 * (attempt + 1)); // busy: wait a little before retrying
+      } catch (err) {
+        lastError = err.name === 'AbortError' ? new Error('Overpass API : délai dépassé') : err;
+        break;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+  throw lastError;
 }
 
 /*
@@ -168,28 +206,23 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
   }
   // We only take nodes with the capacity tag because we don't have borders to get an surface used to get an approximation of this capacity
 
-  let url = '';
-  if (areaParams == "") {
-    // default query: search near a point (user or address)
-    url = overpassUrl('[out:json];(way[amenity=parking](around:' + searchRadius + ',' + searchPos.lat + ',' + searchPos.lng + ');relation[amenity=parking](around:' + searchRadius + ',' + searchPos.lat + ',' + searchPos.lng + ');node[amenity=parking][capacity](around:' + searchRadius + ',' + searchPos.lat + ',' + searchPos.lng + '););out bb ' + maxElements + ';');
-  }
-  else {
-    // query with a specific area
-    url = overpassUrl('[out:json];(' + areaParams + 'way[amenity=parking](area);relation[amenity=parking](area);node[amenity=parking][capacity](area););out bb ' + maxElements + ';');
-  }
+  // Public parkings only (private ones are useless to the user). Nodes need a capacity tag,
+  // because without borders we can't estimate their capacity from a surface.
+  const filter = '[amenity=parking][access!~"^(private|no)$"]';
+  const where = (areaParams == "") ? '(around:' + searchRadius + ',' + searchPos.lat + ',' + searchPos.lng + ')' : '(area.searchArea)';
+  const query = (areaParams == "" ? '' : areaParams.replace(/;$/, '->.searchArea;'))
+    + '(way' + filter + where + ';relation' + filter + where + ';node' + filter + '[capacity]' + where + ';);'
+    // more results than needed: some are dropped below, then the nearest ones are kept
+    + 'out tags bb ' + (maxElements * 3) + ';';
 
   let data = [];
 
   try {
-    msgBox.innerHTML = "Récupération des données..."; // Used to display in a span a message to the user
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error("Overpass API : " + response.status);
-    }
-    const out = await response.json();
+    msgBox.textContent = "Recherche des parkings..."; // Used to display in a span a message to the user
+    const out = await overpassFetch(query);
     let nbParkings = out.elements.length;
 
-    msgBox.innerHTML = "Traitement des données...";
+    msgBox.textContent = "Traitement des données...";
 
     for (let i = 0; i < nbParkings; i++) {
       let parking = {
@@ -255,25 +288,29 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
 
       }
     }
-    msgBox.innerHTML = "";
-    return data;
+    msgBox.textContent = "";
+    // Nearest parkings to the searched point first, and no more than asked
+    if (searchPos.lat != null && searchPos.lng != null) {
+      data.sort((a, b) => distMeters(a.pos, searchPos) - distMeters(b.pos, searchPos));
+    }
+    return data.slice(0, maxElements);
   }
   catch (error) {
-    msgBox.innerHTML = "";
+    msgBox.textContent = "";
     throw error;
   }
 }
 
 /*
-  Fetch some activities that can have an impact on the number of available slots in the parking lot
+  Count, in one Overpass request, the activities around a point that can have an impact
+  on the number of available slots (one "out count" per activity, in the same order)
 */
 
-async function fetchNearbyElements(pos, params, weightValue) {
-  const url = overpassUrl('[out:json];(node' + params + '(around:500,' + pos.lat + ',' + pos.lng + ');way' + params + '(around:500,' + pos.lat + ',' + pos.lng + ');relation' + params + '(around:500,' + pos.lat + ',' + pos.lng + '););out count;');
-  return fetch(url).then((res) => res.json()).then((out) => {
-    let result = { weight: weightValue, count: parseInt(out.elements[0].tags.total) };
-    return result;
-  }).catch(error => { throw error });
+async function countNearbyElements(pos, filters) {
+  const around = '(around:500,' + pos.lat + ',' + pos.lng + ')';
+  const query = filters.map((filter) => 'nwr' + filter + around + ';out count;').join('');
+  const out = await overpassFetch(query);
+  return out.elements.map((element) => parseInt(element.tags.total) || 0);
 }
 
 /*
@@ -288,6 +325,8 @@ async function getCityName(pos) {
   Get the populatio nof the city where is located the given point defined by its latitude and longitude
 */
 
+const cityPopulationCache = new Map();
+
 async function getCityPopulation(pos) {
   // Optional data: if it can't be fetched, the prediction is made without it
   try {
@@ -295,10 +334,15 @@ async function getCityPopulation(pos) {
     if (!city) {
       return 0;
     }
+    if (cityPopulationCache.has(city)) {
+      return cityPopulationCache.get(city);
+    }
     const response = await fetch('https://nominatim.openstreetmap.org/search?countrycodes=fr&format=json&extratags=1&limit=1&city=' + encodeURIComponent(city));
     const json = await response.json();
     if (json.length != 0 && json[0].extratags && json[0].extratags.population) {
-      return parseInt(json[0].extratags.population) || 0;
+      const population = parseInt(json[0].extratags.population) || 0;
+      cityPopulationCache.set(city, population);
+      return population;
     }
   } catch (err) {
     console.warn("City population not available", err);
@@ -448,35 +492,36 @@ function getAvailability(data) {
 async function getNbOfAvailableSlots(parking) {
   let capacity = parking.capacity;
   let searchPos = parking.pos;
-  let promises = new Array();
   let date = new Date();
   let currentDate = { hour: date.getHours(), month: date.getMonth() + 1, day: date.getDate() }; // months from 1 to 12, like isHolidays()
 
-  // the following line isn't in the try/catch since the size of the population in the current area is more optional than necessary for our calculations, it give a more accurate value but we should not stop our function if we don't have it
-  let cityPopulation = await getCityPopulation(searchPos);
+  // Optional: the population of the city gives a more accurate value (never throws)
+  const cityPopulation = await getCityPopulation(searchPos);
 
-  try {
+  // [Overpass filter, holidays ratio, opening hours, importance] of each activity
+  const always = { morning: true, noon: true, afternoon: true, evening: true, night: true };
+  const day = { morning: true, noon: true, afternoon: true, evening: true, night: false };
+  const activities = [
+    ['[amenity~"^(restaurant|fast_food|food_court)$"]', 0.0, { morning: false, noon: true, afternoon: false, evening: true, night: false }, 0.5],
+    ['[amenity~"^(college|library|music_school|university)$"]', 0.0, day, 0.3], // we don't consider that it's closed during week-end here
+    ['[amenity=hospital]', 0.0, always, 1],
+    ['[amenity~"^(cinema|theatre)$"]', 0.0, day, 1],
+    ['[shop]', 0.0, day, 1],
+    ['[aeroway=aerodrome]', 0.2, always, 5],
+    ['[railway=station]', 0.2, day, 0.7],
+    ['[tourism]', 0.8, { morning: true, noon: true, afternoon: true, evening: false, night: false }, 0.5],
+    ['[leisure]', 0.0, day, 1],
+    ['[office]', 0.0, { morning: true, noon: false, afternoon: true, evening: false, night: false }, 0.7],
+    ['[amenity=parking]', 0.0, always, -0.8]
+  ];
 
-    promises.push(await fetchNearbyElements(searchPos, '[amenity~"^(restaurant|fast_food|food_court)$"]', getWeight(cityPopulation, currentDate, 0.0, { morning: false, noon: true, afternoon: false, evening: true, night: false }, 0.5)));
-    promises.push(await fetchNearbyElements(searchPos, '[amenity~"^(college|library|music_school|university)$"]', getWeight(cityPopulation, currentDate, 0.0, { morning: true, noon: true, afternoon: true, evening: true, night: false }, 0.3))); // we don't consider that it's closed during week-end here
-    promises.push(await fetchNearbyElements(searchPos, '[amenity~"hospital"]', getWeight(cityPopulation, currentDate, 0.0, { morning: true, noon: true, afternoon: true, evening: true, night: true }, 1)));
-    promises.push(await fetchNearbyElements(searchPos, '[amenity~"^(cinema|theatre)"]', getWeight(cityPopulation, currentDate, 0.0, { morning: true, noon: true, afternoon: true, evening: true, night: false }, 1)));
-    promises.push(await fetchNearbyElements(searchPos, '[shop]', getWeight(cityPopulation, currentDate, 0.0, { morning: true, noon: true, afternoon: true, evening: true, night: false }, 1)));
-    promises.push(await fetchNearbyElements(searchPos, '[airway="airport"]', getWeight(cityPopulation, currentDate, 0.2, { morning: true, noon: true, afternoon: true, evening: true, night: true }, 5)));
-    promises.push(await fetchNearbyElements(searchPos, '[amenity="train_station"]', getWeight(cityPopulation, currentDate, 0.2, { morning: true, noon: true, afternoon: true, evening: true, night: false }, 0.7)));
-    promises.push(await fetchNearbyElements(searchPos, '[tourism]', getWeight(cityPopulation, currentDate, 0.8, { morning: true, noon: true, afternoon: true, evening: false, night: false }, 0.5)));
-    promises.push(await fetchNearbyElements(searchPos, '[leisure]', getWeight(cityPopulation, currentDate, 0.0, { morning: true, noon: true, afternoon: true, evening: true, night: false }, 1)));
-    promises.push(await fetchNearbyElements(searchPos, '[office]', getWeight(cityPopulation, currentDate, 0.0, { morning: true, noon: false, afternoon: true, evening: false, night: false }, 0.7)));
+  // One request instead of eleven (the public Overpass servers limit requests per user)
+  const counts = await countNearbyElements(searchPos, activities.map((a) => a[0]));
+  const data = activities.map((a, i) => ({
+    weight: getWeight(cityPopulation, currentDate, a[1], a[2], a[3]),
+    count: counts[i]
+  }));
 
-    promises.push(fetchNearbyElements(searchPos, '[parking]', getWeight(cityPopulation, currentDate, 0.0, { morning: true, noon: true, afternoon: true, evening: true, night: true }, -0.8)));
-
-    const data = await Promise.all(promises);
-
-    let availability = getAvailability(data);
-    let numberOfSlots = Math.floor(availability * capacity);
-
-    return numberOfSlots;
-  } catch (err) {
-    throw err;
-  }
+  const availability = getAvailability(data);
+  return Math.floor(availability * capacity);
 }

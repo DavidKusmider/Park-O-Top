@@ -1,59 +1,46 @@
 <?php require_once __DIR__ . '/PHP/config.php'; ?>
 
-<header>
-  <div class="logo">
-    <a href="./index.php">PARK'O TOP</a>
-  </div>
+<a class="visually-hidden" href="#main">Aller au contenu</a>
+<header class="site-header">
+  <div class="container site-header__inner">
+    <a class="brand" href="./index.php" aria-label="Park'O Top, accueil">
+      <img src="./assets/img/logo3.png" alt="" />
+      <span>PARK'O TOP</span>
+    </a>
 
-  <div class="search-bar">
-    <form id="search-address-form" action="index.php" method="get">
-      <input id="search-address-text" name="q" type="text" maxlength="200" placeholder="Rechercher sur Park'O Top" value="<?= e($_GET['q'] ?? '') ?>">
-      <span class="detailsButtons search-button" style="--clr:#1e9bff"><input type="submit" value="Rechercher"><i></i></span>
+    <form class="search-bar" id="search-address-form" action="index.php" method="get" role="search">
+      <label for="search-address-text" class="visually-hidden">Adresse ou ville</label>
+      <input class="input" id="search-address-text" name="q" type="search" maxlength="200" placeholder="Une adresse, une ville…" value="<?= e($_GET['q'] ?? '') ?>">
+      <button type="submit" class="btn" style="--clr: var(--clr-blue)"><i class="fa-solid fa-magnifying-glass"></i><span class="visually-hidden">Rechercher</span></button>
     </form>
-  </div>
 
-  <div class="account">
-    <?php if (is_logged_in()): ?>
-      <a href="#" onclick="toggleMenu(); return false;">
-        <img id="user_logo" src="./assets/img/user_picture.jpg" alt="Menu du compte" />
-      </a>
+    <div class="header-actions">
+      <button type="button" class="icon-btn" id="themeToggle" aria-pressed="false" aria-label="Activer le mode sombre"><i class="fa-solid fa-moon"></i></button>
 
-      <div class="sub-menu-wrap" id="subMenu">
-        <div class="sub-menu">
-          <div class="user-info">
+      <?php if (is_logged_in()): ?>
+        <div class="account">
+          <button type="button" class="avatar-btn" id="user_logo" aria-haspopup="true" aria-expanded="false" aria-controls="subMenu">
             <img src="./assets/img/user_picture.jpg" alt="" />
-            <h2><?= e($_SESSION['VAR_profil']['firstName'] . ' ' . $_SESSION['VAR_profil']['lastName']) ?></h2>
+            <span class="avatar-name"><?= e($_SESSION['VAR_profil']['firstName']) ?></span>
+            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+          </button>
+
+          <div class="account-menu" id="subMenu">
+            <div class="account-menu__user">
+              <strong><?= e($_SESSION['VAR_profil']['firstName'] . ' ' . $_SESSION['VAR_profil']['lastName']) ?></strong>
+              <span><?= e($_SESSION['VAR_profil']['email']) ?></span>
+            </div>
+            <a href="./profile.php"><i class="fa-solid fa-user"></i>Profil</a>
+            <a href="./history.php"><i class="fa-solid fa-clock-rotate-left"></i>Historique</a>
+            <a href="./form.php"><i class="fa-solid fa-life-ring"></i>Support</a>
+            <form action="PHP/signOut.php" method="post">
+              <button type="submit" id="disconnectButton"><i class="fa-solid fa-right-from-bracket"></i>Se déconnecter</button>
+            </form>
           </div>
-          <hr/>
-
-          <a href="./profile.php" class="sub-menu-link">
-            <img src="./assets/img/edit.png" alt="">
-            <p>Profil</p>
-            <span class="arrow">></span>
-          </a>
-          <a href="./history.php" class="sub-menu-link">
-            <img src="./assets/img/history_icon.png" alt="">
-            <p>Historique</p>
-            <span class="arrow">></span>
-          </a>
-          <a href="./form.php" class="sub-menu-link">
-            <img src="./assets/img/support_icon.png" alt="">
-            <p>Support</p>
-            <span class="arrow">></span>
-          </a>
-          <form action="PHP/signOut.php" method="post" class="sub-menu-link">
-            <button type="submit" style="--clr:#ff1867" id="disconnectButton" class="detailsButtons"><span>Se Déconnecter</span><i></i></button>
-          </form>
         </div>
-      </div>
-    <?php else: ?>
-      <a href="registerLogin.php" style="--clr:#6eff3e" id="connectButton" class="detailsButtons"><span>Se connecter</span><i></i></a>
-    <?php endif; ?>
+      <?php else: ?>
+        <a href="registerLogin.php" id="connectButton" class="btn" style="--clr: var(--clr-red)">Se connecter</a>
+      <?php endif; ?>
+    </div>
   </div>
-
-<script>
-  function toggleMenu() {
-    document.getElementById("subMenu").classList.toggle("open-menu");
-  }
-</script>
 </header>

@@ -3,7 +3,6 @@ require_once __DIR__ . '/PHP/config.php';
 require_login_page();
 $pageTitle = 'Historique détaillé';
 ?>
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -14,16 +13,26 @@ $pageTitle = 'Historique détaillé';
 <body>
 	<?php include_once("Header.php"); ?>
 
-	<div id="bannerFullHistory">
-		<h1 id="titleAddHistory">Liste détaillée des parkings utilisés</h1>
-	</div>
-	<div id="contentFullHistory">
-		<a class="detailsButtons" style="--clr:#6eff3e" onclick="createFullTable();"><span id="fullList">Liste complète</span><i></i></a>
-		<a class="detailsButtons" style="--clr:#6eff3e" onclick="createTableByParking();"><span>Liste par parking</span><i></i></a>
-		<table id="tableFullHistory"></table>
-	</div>
+	<section class="page-hero">
+		<div class="container">
+			<span class="eyebrow">Mes stationnements</span>
+			<h1>Liste des visites</h1>
+			<p>Tous vos stationnements, un par un ou regroupés par parking.</p>
+		</div>
+	</section>
+
+	<main id="main" class="container page">
+		<div class="toolbar" role="group" aria-label="Affichage">
+			<button type="button" class="btn" style="--clr: var(--clr-blue)" onclick="createFullTable();"><i class="fa-solid fa-list" aria-hidden="true"></i> <span id="fullList">Liste complète</span></button>
+			<button type="button" class="btn" style="--clr: var(--clr-green)" onclick="createTableByParking();"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Liste par parking</button>
+			<a href="history.php" class="btn" style="--clr: var(--clr-neutral)"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Retour</a>
+		</div>
+		<div class="table-wrap">
+			<table class="table" id="tableFullHistory"></table>
+		</div>
+	</main>
 
 	<?php include_once("Footer.php"); ?>
-	<script>window.onload = createFullTable;</script>
+	<script>window.addEventListener('load', createFullTable);</script>
 </body>
 </html>

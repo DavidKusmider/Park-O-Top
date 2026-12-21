@@ -3,7 +3,6 @@ require_once __DIR__ . '/PHP/config.php';
 require_login_page();
 $pageTitle = 'Graphiques';
 ?>
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -15,18 +14,29 @@ $pageTitle = 'Graphiques';
 <body>
 	<?php include_once("Header.php"); ?>
 
-	<div class="contentUserGraphs">
-		<div class="horizontalMenu">
-			<input class="date_input" id="yearGraph" name="yearGraph" style="text-align:center;" type="number" value="2023" min="1900" max="2050">
-			<a id="refreshDate" class="detailsButtons" style="text-align:center; color:black; --clr:#1e9bff"><span>Valider</span><i></i></a>
+	<section class="page-hero">
+		<div class="container">
+			<span class="eyebrow">Statistiques</span>
+			<h1>Graphiques</h1>
+			<p>Vos dépenses et vos stationnements, mois par mois.</p>
 		</div>
-		<div class="graphsContainer">
-			<canvas class="graph" id="visits"></canvas>
-			<canvas class="graph" id="expenses"></canvas>
+	</section>
+
+	<main id="main" class="container page">
+		<form class="toolbar" onsubmit="window.refreshDate(); return false;">
+			<div class="field" style="margin: 0;">
+				<label for="yearGraph">Année</label>
+				<input class="input" id="yearGraph" name="yearGraph" type="number" min="2000" max="2100" style="max-width: 140px;">
+			</div>
+			<button type="submit" id="refreshDate" class="btn" style="--clr: var(--clr-blue)">Valider</button>
+		</form>
+		<div class="chart-grid">
+			<div class="card"><div class="chart-box"><canvas id="expenses" aria-label="Dépenses par mois"></canvas></div></div>
+			<div class="card"><div class="chart-box"><canvas id="visits" aria-label="Stationnements par mois"></canvas></div></div>
 		</div>
-	</div>
+	</main>
 
 	<?php include_once("Footer.php"); ?>
-	<script>window.onload = initialize;</script>
+	<script>window.addEventListener('load', initialize);</script>
 </body>
 </html>

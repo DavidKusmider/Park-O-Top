@@ -1,5 +1,7 @@
-<?php require_once __DIR__ . '/PHP/config.php'; ?>
-
+<?php
+require_once __DIR__ . '/PHP/config.php';
+$pageTitle = 'Trouver un parking';
+?>
 <!DOCTYPE html>
 <html lang="fr">
 	<head>
@@ -21,89 +23,73 @@
 		<?php include_once("Header.php"); ?>
 
 		<?php
-			if (isset($_GET["message"]) && !empty($_GET["message"]) ) {
+			if (!empty($_GET["message"])) {
 				$error_msg = $_GET["message"];
 				include("./PHP/errorMessage.php");
 			}
 		?>
-		<div class="content">	
-			<i class="fa-solid fa-bars menuButton" onclick="toggleMenuVisibility()"></i>
-			<div class="sideBar column">
-				<div class="sideBar hidden" id="sideBarContent">
-					<h2>Filtres</h2>
-					<br>
-					<form>
-						<legend>Départements ou arrondissements</legend>
-						<br>
-						<select id="selectSearchParams">
-							<option disabled selected value="null"></option>
-							<optgroup label="Paris - Arrondissement" id="arrondissementsOptgroup"></optgroup>
-							<optgroup label="Département d'Île-de-France" id="departementsOptgroup"></optgroup>
-						</select>
-						<br><br><hr><br>
-						<label for="nbMaxSlider">Nombre maximum de parkings à afficher : </label>
-						<br>
-						<input id="nbMaxSlider" name="nbMaxSlider" type="range" oninput="this.nextElementSibling.value = this.value;" value="10" min="1" max="200" step="1">
-						<output>10</output>
-						<br><br>
-						<label for="distanceSlider">Distance (en km) : </label>
-						<input id="distanceSlider" name="distanceSlider" type="range" oninput="this.nextElementSibling.value = this.value;" value="1" min="0.5" max="10" step="0.5">
-						<output>1</output>
-					</form>
-					<br>
-					<a href="#" class="detailsButtons" style="position:absolute; color:black; --clr:#1e9bff" onclick="getSearchFilters(); return false;"><span>Appliquer mes filtres</span><i></i></a>
-				</div>
-			</div>
 
-			<div class="row">
+		<main id="main" class="container map-layout">
+			<aside class="card filters" id="sideBarContent" aria-label="Filtres de recherche">
+				<h2 class="card__title">
+					<span><i class="fa-solid fa-sliders" aria-hidden="true"></i> Filtres</span>
+					<button type="button" class="icon-btn filters-toggle" onclick="toggleMenuVisibility()" aria-label="Afficher les filtres"><i class="fa-solid fa-chevron-down"></i></button>
+				</h2>
+				<form class="filters__body" onsubmit="getSearchFilters(); return false;">
+					<div class="field">
+						<label for="selectSearchParams">Département ou arrondissement</label>
+						<select id="selectSearchParams">
+							<option selected value="null">Autour de moi</option>
+							<optgroup label="Paris - Arrondissements" id="arrondissementsOptgroup"></optgroup>
+							<optgroup label="Départements d'Île-de-France" id="departementsOptgroup"></optgroup>
+						</select>
+					</div>
+					<div class="field">
+						<label for="nbMaxSlider">Nombre maximum de parkings : <output>10</output></label>
+						<input id="nbMaxSlider" name="nbMaxSlider" type="range" oninput="this.previousElementSibling.querySelector('output').value = this.value;" value="10" min="1" max="200" step="1">
+					</div>
+					<div class="field">
+						<label for="distanceSlider">Distance : <output>1</output> km</label>
+						<input id="distanceSlider" name="distanceSlider" type="range" oninput="this.previousElementSibling.querySelector('output').value = this.value;" value="1" min="0.5" max="10" step="0.5">
+					</div>
+					<button type="submit" class="btn btn--block" style="--clr: var(--clr-blue)"><i class="fa-solid fa-filter" aria-hidden="true"></i> Appliquer mes filtres</button>
+				</form>
+			</aside>
+
+			<section class="map-area" aria-label="Carte des parkings">
 				<?php if (env('GOOGLE_MAPS_API_KEY') === ''): ?>
-				<p id="mapConfigError">La carte est indisponible : la variable GOOGLE_MAPS_API_KEY est vide dans le fichier .env.</p>
+				<p class="alert alert--warning" id="mapConfigError"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>La carte est indisponible : la variable GOOGLE_MAPS_API_KEY est vide dans le fichier .env.</span></p>
 				<?php endif; ?>
-				<div class="column" id="map"></div>
-				<span id="searchMsgBox"></span>
-				<div class="row" id="searchDetailsSideBar">				
-					<h2 id="titleParkSelected">Détails du parking sélectionné</h2>
-					<table id="selectedParkingTable">
-						<tr>
-							<th>Adresse</th>
-							<th>Places disponibles</th>
-							<th>Horaires</th>
-							<th>Paiement</th>
-						</tr>
-						<tr id="selectedParkingTableRowData">
-							<td id="addressSelectedParking" data-label="Adresse"></td>
-							<td id="nbSlotsSelectedParking" data-label="Places disponibles"></td>
-							<td id="openingHoursSelectedParking" data-label="Horaires"></td>
-							<td id="paymentSelectedParking" data-label="Paiement"></td>
-						</tr>
-					</table>
-                    
-                    <table class="instruction-wrapper" cellspacing="0" cellpadding="0" border="0" style="width:100%;">
-                        <tr>
-                            <td>
-                            <table cellspacing="0" cellpadding="1" border="1" style="width:100%;">
-                                <tr>
-                                    <th style="width: 635px;">Instructions</th>
-                                    <th style="width: 85px;">Distance</th>
-                                </tr>
-                            </table>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td>
-                            <div style="height:300px; overflow:auto;">
-                                <table class="instruction" cellspacing="0" cellpadding="1" border="1" >
-                                </table>  
-                            </div>
-                            </td>
-                        </tr>
-                    </table>
+
+				<div class="map-frame">
+					<span id="searchMsgBox" role="status" aria-live="polite" hidden></span>
+					<div id="map"></div>
 				</div>
-			</div>
-		</div>
+
+				<div class="card" id="searchDetailsSideBar">
+					<h2 class="card__title" id="titleParkSelected"><i class="fa-solid fa-square-parking" aria-hidden="true"></i> Parking sélectionné</h2>
+					<dl class="parking-details" id="selectedParkingTable">
+						<div><dt>Adresse</dt><dd id="addressSelectedParking"></dd></div>
+						<div><dt>Places disponibles (estimation)</dt><dd id="nbSlotsSelectedParking"></dd></div>
+						<div><dt>Horaires</dt><dd id="openingHoursSelectedParking"></dd></div>
+						<div><dt>Paiement</dt><dd id="paymentSelectedParking"></dd></div>
+					</dl>
+
+					<div class="instruction-wrapper">
+						<h3>Itinéraire</h3>
+						<div class="table-wrap instruction-scroll">
+							<table class="table">
+								<thead><tr><th>Instructions</th><th>Distance</th></tr></thead>
+								<tbody class="instruction"></tbody>
+							</table>
+						</div>
+					</div>
+				</div>
+			</section>
+		</main>
 
 		<?php include_once("Footer.php"); ?>
 
-		<script>window.onload = initializeForms;</script>
+		<script>window.addEventListener('load', initializeForms);</script>
 	</body>
 </html>

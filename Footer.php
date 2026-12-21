@@ -1,43 +1,37 @@
-<footer>
+<footer class="site-footer">
     <div class="container">
-        <div class="content_footer">
-            <div class="profil">
-                <div class="logo_area">
-                    <img src="./assets/img/logo3.png" alt="">
-                    <span class="logo_name">PARK'O TOP</span>
-                    <button type="button" class="dark-mode" id="moon" aria-label="Mode sombre"><i class="fa-solid fa-moon"></i></button>
-                    <button type="button" class="light-mode hide" id="sun" aria-label="Mode clair"><i class="fa-solid fa-sun"></i></button>
-                </div>
-
-                <div class="desc_area">
-                    <p> L'application Park'O Top vous permet de chercher un parking pour stationner votre véhicule, en utilisant des technologies de géolocalisation. Via cette application, vous avez accès au routage et des propositions d'itinéraires partout en France, ainsi qu'une carte consultable pendant votre voyage. </p>
-                </div>
+        <div class="footer-grid">
+            <div class="footer-brand">
+                <a class="brand" href="./index.php">
+                    <img src="./assets/img/logo3.png" alt="" />
+                    <span>PARK'O TOP</span>
+                </a>
+                <p>Park'O Top vous aide à trouver un parking près de vous partout en France, à calculer l'itinéraire pour y aller et à suivre vos dépenses de stationnement.</p>
             </div>
 
-            <div class="service_area">
-                <ul class="service_header">
-                    <li class="service_name">A PROPOS</li>
-                    <li><a href="./personalData.php">Données Personnelles</a></li>
+            <div class="footer-col">
+                <h2>À propos</h2>
+                <ul>
+                    <li><a href="./personalData.php">Données personnelles</a></li>
                 </ul>
-                <ul class="service_header">
-                    <li class="service_name">AIDE</li>
+            </div>
+            <div class="footer-col">
+                <h2>Aide</h2>
+                <ul>
                     <li><a href="./form.php">Contactez-nous</a></li>
                 </ul>
-                <ul class="service_header_last">
-                    <li class="service_name">NOTRE GROUPE</li>
+            </div>
+            <div class="footer-col">
+                <h2>Notre groupe</h2>
+                <ul>
                     <li><a href="./aboutUs.php">Qui sommes-nous</a></li>
                 </ul>
             </div>
         </div>
 
-        <hr>
-        
-        <div class="footer_bottom">
-            <div class="copy_right">
-                <i class="fa-solid fa-copyright"></i>
-                <span><?= date('Y') ?> PARK'O TOP</span> 
-            </div>
+        <div class="footer-bottom">
+            <span>© <?= date('Y') ?> PARK'O TOP</span>
+            <span>Données cartographiques © OpenStreetMap</span>
         </div>
     </div>
-    <script src="JS/footer.js"></script>
 </footer>

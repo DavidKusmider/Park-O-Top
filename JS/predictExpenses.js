@@ -1,13 +1,11 @@
 const months=["null","janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 let graph = null;
-let currentTheme = "light";
 let predictPromise = null; // the graph is created only once, even if predict() is called twice
 
 // Change the theme of the graph
 
 
-async function switchPredictGraphTheme(theme) {
-	currentTheme = theme;
+function switchPredictGraphTheme() {
 	applyPredictTheme();
 }
 
@@ -15,8 +13,9 @@ function applyPredictTheme() {
 	if (graph == null) {
 		return;
 	}
-	const text = currentTheme == "dark" ? "white" : "black";
-	const grid = currentTheme == "dark" ? "rgba(255,255,255,0.3)" : "lightgrey";
+	// Colors come from the theme variables (theme.css)
+	const text = themeColor('--chart-text');
+	const grid = themeColor('--chart-grid');
 	graph.options.plugins.title.color = text;
 	for (const axis of ["x", "y"]) {
 		graph.options.scales[axis].grid.color = grid;
@@ -202,14 +201,16 @@ async function createPrediction() {
 	let yAxis = yAxisKnown.concat(predictionResult);
 	
 	// The color of the predicted curve is set to red
-	const color = (ctx) => ctx.p1.parsed.x >= yAxisKnown.length ? "red" : "blue";
+	const color = (ctx) => ctx.p1.parsed.x >= yAxisKnown.length ? themeColor('--chart-2') : themeColor('--chart-1');
 
 	graph = new Chart("expensesPredict", {
         type: "line",
         data:{
             labels:xAxis,
             datasets: [{
-				borderWidth: 6,
+				borderWidth: 4,
+				pointRadius: 4,
+				pointBackgroundColor: (ctx) => ctx.dataIndex >= yAxisKnown.length ? themeColor('--chart-2') : themeColor('--chart-1'),
                 data: yAxis ,
 				label : 'Montant',
                 fill: false,
@@ -220,7 +221,7 @@ async function createPrediction() {
             }]
         },
         options:{
-			maintainAspectRatio: true,
+			maintainAspectRatio: false,
 			responsive: true,
 			plugins: {
 				legend: {
@@ -228,8 +229,9 @@ async function createPrediction() {
 				},
 				title: {
 					display: true,
-					color: "black",
-					text: "Prédiction des dépenses mensuelles"
+					color: themeColor("--chart-text"),
+					text: "Prédiction des dépenses mensuelles (€)",
+					font: { family: "Barlow Condensed", size: 18, weight: "700" }
 				},
 			},
 			scales: {
@@ -237,19 +239,19 @@ async function createPrediction() {
 					display: true,
 					beginAtZero: true,
 					ticks: {
-						color:"black"
+						color: themeColor("--chart-text")
 					},
 					grid: {
-						color: "lightgrey"
+						color: themeColor("--chart-grid")
 					}
 				},
 				x: {
 					display: true,
 					ticks: { 
-						color: "black",
+						color: themeColor("--chart-text"),
 					},
 					grid: {
-						color: "lightgrey"
+						color: themeColor("--chart-grid")
 					}
 				}
 			}

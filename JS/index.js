@@ -69,7 +69,7 @@ function displaySelectedParking(parking){
 	if(parking.fee == 0){
 		paymentTd.innerHTML = "gratuit"
 	} else if(parking.fee == 1){
-		paymentTd.innerHTML = "<b>Payant : </b><br>Modes de paiement : <br>";
+		paymentTd.innerHTML = "Payant<br>";
 		let imgCash = "error";
 		let imgCard = "error";
 		switch(parking.paymentMethod.cash){
@@ -82,8 +82,9 @@ function displaySelectedParking(parking){
 			case 1:imgCard = "card_yes";break;
 			default:imgCard = "card_unknown";
 		}
-		paymentTd.innerHTML += "<img id=\"icon_cash\" onclick=\"zoomIn(this)\" src=\"assets/img/"+imgCash+".png\" alt=\""+imgCash+"\"><br>";
-		paymentTd.innerHTML += "<img id=\"icon_card\" onclick=\"zoomIn(this)\" src=\"assets/img/"+imgCard+".png\" alt=\""+imgCard+"\">";	
+		const labels = {cash_yes: "Espèces acceptées", cash_no: "Espèces refusées", cash_unknown: "Espèces : inconnu", card_yes: "Carte acceptée", card_no: "Carte refusée", card_unknown: "Carte : inconnu"};
+		paymentTd.innerHTML += "<img id=\"icon_cash\" onclick=\"zoomIn(this)\" src=\"assets/img/"+imgCash+".png\" alt=\""+labels[imgCash]+"\" title=\""+labels[imgCash]+"\">";
+		paymentTd.innerHTML += "<img id=\"icon_card\" onclick=\"zoomIn(this)\" src=\"assets/img/"+imgCard+".png\" alt=\""+labels[imgCard]+"\" title=\""+labels[imgCard]+"\">";
 	} else{
 		paymentTd.innerHTML = "non spécifié";
 	}
@@ -106,10 +107,8 @@ function displaySelectedParking(parking){
 */
 
 function toggleMenuVisibility(){
-	let element = document.getElementById("sideBarContent");
-
-	element.classList.toggle("visible");
-	element.classList.toggle("hidden");
+	// Only used on small screens, where the filters are folded
+	document.getElementById("sideBarContent").classList.toggle("is-open");
 }
 
 /*
@@ -124,14 +123,8 @@ function displayRouteInstructions(table){
         let tdDistance = document.createElement('td');
 
         tdInstruction.innerHTML = table[i].instruction; // HTML written by the Google Directions API
-        tdInstruction.style.width = "635px";
-        //tdInstruction.style.padding = "50px 10px 20px 30px";
 
         tdDistance.textContent = table[i].distance;
-        tdDistance.style.width = "95px";
-        //tdDistance.style.padding = "50px 10px 20px 30px"; 
-
-        tr.style.padding = "50px";
         tr.appendChild(tdInstruction);
         tr.appendChild(tdDistance);
         instructionTable[0].appendChild(tr);

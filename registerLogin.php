@@ -10,105 +10,101 @@ $register = $_SESSION['registerForm'] ?? [];
 $loginEmail = $_SESSION['loginEmail'] ?? '';
 $showRegister = ($_GET['form'] ?? '') === 'Register';
 ?>
-
 <!DOCTYPE html>
 <html lang="fr">
     <head>
         <?php include_once("head.php"); ?>
-        <link rel="stylesheet" type="text/css" href="assets/css/register_login.css">
     </head>
 
     <body>
         <?php include_once("Header.php"); ?>
 
-
-        <?php 
-            if (isset($_GET["message"]) && !empty($_GET["message"]) ) {
+        <?php
+            if (!empty($_GET["message"])) {
                 $error_msg = $_GET["message"];
                 include("PHP/errorMessage.php");
             }
         ?>
-        <div class="CONN-INSC">
-            <div class="container_INS_CONN<?= $showRegister ? ' right-panel-active' : '' ?>" id="container">
-                <div class="form-container sign-up-container"> 
-                    <form action="./PHP/registrationCheck.php" method="POST" class="form"> 
-                        <h1 class="titleLogin">Créer un compte</h1>
-                        
 
-                        <div class="input-container">
-                            <input type="text" name="lastName" class="text-input" id="registerLastName" placeholder="" maxlength="100" autocomplete="family-name" value="<?= e($register['lastName'] ?? '') ?>" required>
-                            <label for="registerLastName" class="label">Nom</label>
-                        </div>  
-                        
-                        <div class="input-container">
-                            <input type="text" name="firstName" class="text-input" id="registerFirstName" placeholder="" maxlength="100" autocomplete="given-name" value="<?= e($register['firstName'] ?? '') ?>" required>
-                            <label for="registerFirstName" class="label">Prénom</label>
+        <main id="main" class="container">
+            <div class="auth<?= $showRegister ? ' right-panel-active' : '' ?>" id="container">
+
+                <div class="auth__form auth__signup sign-up-container">
+                    <form action="./PHP/registrationCheck.php" method="POST">
+                        <span class="eyebrow">Nouveau compte</span>
+                        <h1>Créer un compte</h1>
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="registerLastName">Nom</label>
+                                <input type="text" name="lastName" id="registerLastName" maxlength="100" autocomplete="family-name" value="<?= e($register['lastName'] ?? '') ?>" required>
+                            </div>
+                            <div class="field">
+                                <label for="registerFirstName">Prénom</label>
+                                <input type="text" name="firstName" id="registerFirstName" maxlength="100" autocomplete="given-name" value="<?= e($register['firstName'] ?? '') ?>" required>
+                            </div>
                         </div>
-
-                        <div class="input-container">
-                            <input type="email" name="email" class="text-input" id="registerEmail" placeholder="" maxlength="100" autocomplete="email" value="<?= e($register['email'] ?? '') ?>" required>
-                            <label for="registerEmail" class="label">Adresse e-mail</label>
+                        <div class="field">
+                            <label for="registerEmail">Adresse e-mail</label>
+                            <input type="email" name="email" id="registerEmail" maxlength="100" autocomplete="email" value="<?= e($register['email'] ?? '') ?>" required>
                         </div>
-
-                        <div class="input-container">
-                            <input type="password" name="passwd" class="text-input" id="registerPasswd" placeholder="" minlength="8" autocomplete="new-password" required>
-                            <label for="registerPasswd" class="label">Mot de passe (8 caractères min.)</label>
+                        <div class="field">
+                            <label for="registerPasswd">Mot de passe</label>
+                            <input type="password" name="passwd" id="registerPasswd" minlength="8" autocomplete="new-password" aria-describedby="passwdHint" required>
+                            <span class="field__hint" id="passwdHint">8 caractères minimum.</span>
                         </div>
-
-                        <label class="checkmark"><input type="checkbox" name="valid_conditions" required> J'accepte les <a href="personalData.php" target="_blank">conditions d'utilisation</a></label>
-                        <input type="submit"  name="submit" value="S'inscrire" class="btn">
+                        <label class="checkbox"><input type="checkbox" name="valid_conditions" required> <span>J'accepte les <a href="personalData.php" target="_blank">conditions d'utilisation</a></span></label>
+                        <button type="submit" class="btn btn--solid btn--block" style="--clr: var(--clr-red)">S'inscrire</button>
+                        <p class="auth__switch">Déjà un compte ? <button type="button" data-auth="signin">Se connecter</button></p>
                     </form>
                 </div>
 
-                <div class="form-container sign-in-container">
-                    <form action="./PHP/connectionCheck.php" method="POST" class="form"> 
-                        <h1 class="titleLogin">Se connecter</h1>
-                        <div class="input-container">
-                            <input type="email" name="email" class="text-input" id="loginEmail" placeholder="" autocomplete="username" value="<?= e($loginEmail) ?>" required>
-                            <label for="loginEmail" class="label">Adresse e-mail</label>
+                <div class="auth__form auth__signin sign-in-container">
+                    <form action="./PHP/connectionCheck.php" method="POST">
+                        <span class="eyebrow">Bon retour</span>
+                        <h1>Se connecter</h1>
+                        <div class="field">
+                            <label for="loginEmail">Adresse e-mail</label>
+                            <input type="email" name="email" id="loginEmail" autocomplete="username" value="<?= e($loginEmail) ?>" required>
                         </div>
-                        <div class="input-container">
-                            <input type="password" name="passwd" class="text-input" id="loginPasswd" placeholder="" autocomplete="current-password" required>
-                            <label for="loginPasswd" class="label">Mot de passe</label>
+                        <div class="field">
+                            <label for="loginPasswd">Mot de passe</label>
+                            <input type="password" name="passwd" id="loginPasswd" autocomplete="current-password" required>
                         </div>
-                        <input type="submit"  name="submit" value="Se connecter" class="btn">
+                        <button type="submit" class="btn btn--solid btn--block" style="--clr: var(--clr-red)">Se connecter</button>
+                        <p class="auth__switch">Pas encore de compte ? <button type="button" data-auth="signup">Créer un compte</button></p>
                     </form>
                 </div>
 
-                <div class="overlay-container">
-                    <div class="overlay">
-                        <div class="overlay-panel overlay-left">
-                            <h1>Bienvenue sur Park'o Top</h1>
-                            <img class="imgLogin" src="./assets/img/logo3.png" alt=""/>
-                            <button class="press btn" id="signIn">Se connecter</button>
+                <div class="auth__overlay-wrap" aria-hidden="false">
+                    <div class="auth__overlay">
+                        <div class="auth__panel auth__panel--left">
+                            <img src="./assets/img/logo3.png" alt="" />
+                            <h2>Déjà inscrit ?</h2>
+                            <p>Retrouvez votre historique et vos dépenses de stationnement.</p>
+                            <button type="button" class="btn" id="signIn">Se connecter</button>
                         </div>
-
-                        <div class="overlay-panel overlay-right">
-                            <h1>Bienvenue sur Park'o Top</h1>
-                            <img class="imgLogin" src="./assets/img/logo3.png" alt=""/>
-                            <button class="press btn" id="signUp" >S'inscrire</button>
+                        <div class="auth__panel auth__panel--right">
+                            <img src="./assets/img/logo3.png" alt="" />
+                            <h2>Bienvenue sur Park'O Top</h2>
+                            <p>Créez un compte pour garder la trace de vos parkings et prévoir vos dépenses.</p>
+                            <button type="button" class="btn" id="signUp">S'inscrire</button>
                         </div>
                     </div>
                 </div>
-                
-            </div>  
+            </div>
+        </main>
 
-            <script>
-                let signUpButton = document.getElementById("signUp")
-                let signInButton = document.getElementById("signIn")
-                let container = document.getElementById("container")
+        <script>
+            const authContainer = document.getElementById("container");
+            const showSignUp = () => authContainer.classList.add("right-panel-active");
+            const showSignIn = () => authContainer.classList.remove("right-panel-active");
+            document.getElementById("signUp").addEventListener('click', showSignUp);
+            document.getElementById("signIn").addEventListener('click', showSignIn);
+            document.querySelectorAll("[data-auth]").forEach((button) => {
+                button.addEventListener('click', () => button.dataset.auth === "signup" ? showSignUp() : showSignIn());
+            });
+        </script>
 
-                signUpButton.addEventListener('click',() => {
-                    container.classList.add("right-panel-active");
-                })
-
-                signInButton.addEventListener('click',() => {
-                    container.classList.remove("right-panel-active");
-                })
-            </script>
-        </div>
-        
         <?php include_once("Footer.php"); ?>
     </body>
-
 </html>

@@ -4,43 +4,36 @@ const regex = new RegExp('^([0-9]{4})$'); // used to check if the given date (ye
 
 let visitsGraph = null;
 let expensesGraph = null;
-let currentTheme = "light";
 let initialized = false;
 
-// Colors of each graph for the light and the dark theme
-const COLORS = {
-    visits: { light: { border: "black", bg: "blue" }, dark: { border: "white", bg: "#CD1818" } },
-    expenses: { light: { border: "blue", bg: "black" }, dark: { border: "#CD1818", bg: "white" } }
-};
-
 /*
-    Change the colors of the given graph (Chart.js 4)
+    Colors of the graphs, read from the theme variables (theme.css)
 */
 
-function applyGraphTheme(graph, colors, theme) {
+function applyGraphTheme(graph, colorVar) {
     if (graph == null)
         return;
-    const text = theme == "dark" ? "white" : "black";
-    const grid = theme == "dark" ? "rgba(255,255,255,0.3)" : "lightgrey";
-
+    const text = themeColor('--chart-text');
+    const grid = themeColor('--chart-grid');
     graph.options.plugins.title.color = text;
     for (const axis of ["x", "y"]) {
         graph.options.scales[axis].ticks.color = text;
         graph.options.scales[axis].grid.color = grid;
     }
-    graph.data.datasets[0].borderColor = colors[theme].border;
-    graph.data.datasets[0].backgroundColor = colors[theme].bg;
+    const color = themeColor(colorVar);
+    graph.data.datasets[0].borderColor = color;
+    graph.data.datasets[0].backgroundColor = graph.config.type == "bar" ? color : color + "33";
+    graph.data.datasets[0].pointBackgroundColor = color;
     graph.update();
 }
 
 /*
-    Change the theme of all the graphs (called by footer.js)
+    Change the theme of all the graphs (called by theme.js)
 */
 
-function switchUserGraphsTheme(theme) {
-    currentTheme = theme;
-    applyGraphTheme(visitsGraph, COLORS.visits, theme);
-    applyGraphTheme(expensesGraph, COLORS.expenses, theme);
+function switchUserGraphsTheme() {
+    applyGraphTheme(visitsGraph, '--chart-2');
+    applyGraphTheme(expensesGraph, '--chart-1');
 }
 
 /*
@@ -52,10 +45,6 @@ function initialize() {
         return;
     initialized = true;
     document.getElementById('yearGraph').value = year;
-    document.getElementById('refreshDate').addEventListener("click", function (event) {
-        event.preventDefault();
-        refreshDate();
-    });
     loadGraphs();
 }
 
@@ -63,31 +52,35 @@ function initialize() {
     Create a graph with Chart.js
 */
 
-function createGraph(idCanvas, type, yValues, colors, title) {
+function createGraph(idCanvas, type, yValues, colorVar, title) {
     const graph = new Chart(idCanvas, {
         type: type,
         data: {
             labels: months,
             datasets: [{
                 data: yValues,
-                borderColor: colors.light.border,
-                backgroundColor: colors.light.bg,
-                fill: false
+                borderWidth: 3,
+                borderRadius: 4,
+                tension: 0.35,
+                fill: type == "line",
+                pointRadius: 4
             }]
         },
         options: {
             responsive: true,
+            maintainAspectRatio: false,
+            font: { family: "Barlow" },
             plugins: {
                 legend: { display: false },
-                title: { display: true, text: title, color: "black" }
+                title: { display: true, text: title, font: { family: "Barlow Condensed", size: 18, weight: "700" } }
             },
             scales: {
-                y: { beginAtZero: true, ticks: { color: "black" }, grid: { color: "lightgrey" } },
-                x: { ticks: { color: "black" }, grid: { color: "lightgrey" } }
+                y: { beginAtZero: true, ticks: {}, grid: {} },
+                x: { ticks: {}, grid: { display: false } }
             }
         }
     });
-    applyGraphTheme(graph, colors, currentTheme);
+    applyGraphTheme(graph, colorVar);
     return graph;
 }
 
@@ -125,11 +118,11 @@ async function loadGraphs() {
 
     if (expensesGraph != null)
         expensesGraph.destroy();
-    expensesGraph = createGraph("expenses", "line", expenses, COLORS.expenses, "Dépenses par mois en " + year + " (€)");
+    expensesGraph = createGraph("expenses", "line", expenses, '--chart-1', "Dépenses par mois en " + year + " (€)");
 
     if (visitsGraph != null)
         visitsGraph.destroy();
-    visitsGraph = createGraph("visits", "bar", visits, COLORS.visits, "Nombre de stationnements par mois en " + year);
+    visitsGraph = createGraph("visits", "bar", visits, '--chart-2', "Nombre de stationnements par mois en " + year);
 }
 
 /*

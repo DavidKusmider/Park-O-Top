@@ -27,55 +27,81 @@ let nbMaxResults = 50;
 /*
     Function that the position of user's marker
 */
+const GEOLOCATION_OPTIONS = {
+	enableHighAccuracy: false, // the network position is enough to find a parking, and much faster than GPS
+	timeout: 10000,            // without a timeout the browser can wait forever
+	maximumAge: 60000          // reuse a position less than one minute old
+};
+
 async function refreshUserLocation(){
-	const posPromise = () => new Promise((resolve, error) => navigator.geolocation.getCurrentPosition(resolve, error));
+	if (!navigator.geolocation) {
+		setSearchMessage("La géolocalisation n'est pas disponible dans ce navigateur", true);
+		return;
+	}
 	try {
-		const pos = await posPromise();
+		const pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, GEOLOCATION_OPTIONS));
 		userLocation.lat = pos.coords.latitude;
 		userLocation.lng = pos.coords.longitude;
 	} catch (error) {
 		console.error(error);
+		const reasons = {1: "vous avez refusé l'accès à votre position", 2: "position introuvable", 3: "délai dépassé"};
+		setSearchMessage("Position indisponible : " + (reasons[error.code] || error.message), true);
 	}
 }
 
-/* 
-    Center the map on the position of the user
+/*
+	Show a message above the map (search progress or error); an empty text hides it
 */
-function centerMapToUserPos(){
-	refreshUserLocation().then(() =>{
-		if(userLocation.lat != null && userLocation.lng != null){
-			map.setCenter(new google.maps.LatLng(userLocation.lat, userLocation.lng));
-			map.setZoom(15);
-		} else {
-			console.error("position is required but could not be fetched");
-			alert("Votre position est requise");
-		}
-	}).catch((err)=>{
-        window.alert("La position n'a pas pu être rafraichi.\nERROR:"+err);
-    });
+function setSearchMessage(text, isError = false){
+	const msgBox = document.getElementById('searchMsgBox');
+	if (!msgBox) {
+		return;
+	}
+	msgBox.textContent = text;
+	msgBox.classList.toggle('is-error', isError);
+	msgBox.hidden = (text === "");
 }
-
 
 /*
     Delete old markers (parkings and address searched), create the new ones and recenter the map around one of them
 */
-async function onFetchAddMarkers(data, allMarkers, coordAddress, address){
+function onFetchAddMarkers(data, allMarkers, coordAddress, address){
+	removeAllMarkers(_globalAllMarkers);
+	_globalAllMarkers = [];
 	if(data.length == 0){
-		alert("Aucun parking n'a été trouvé dans cette zone");
+		setSearchMessage("Aucun parking public trouvé dans cette zone. Essayez une distance plus grande dans les filtres.", true);
 		return;
 	}
-	if (allMarkers.length != 0 || allMarkers != undefined || _globalAllMarkers.length != 0 || _globalAllMarkers != undefined){
-		removeAllMarkers(allMarkers);
-		removeAllMarkers(_globalAllMarkers);
-	}
+	setSearchMessage(data.length + (data.length > 1 ? " parkings trouvés" : " parking trouvé"));
+	setTimeout(() => setSearchMessage(""), 4000);
+
 	if(coordAddress != null && address != null){
 		allMarkers.push(placeMarkerAddress(coordAddress, address));
 	}
 	placeMarkers(allMarkers, data);
-	if (allMarkers.length != 0 || allMarkers != undefined){
-		const coordFirstMarker = new google.maps.LatLng(data[0].pos.lat, data[0].pos.lng);
-		map.setCenter(coordFirstMarker);
-		map.setZoom(15);
+
+	// Show every parking found on the screen
+	const bounds = new google.maps.LatLngBounds();
+	data.forEach((parking) => bounds.extend(parking.pos));
+	if (coordAddress != null) {
+		bounds.extend(coordAddress);
+	}
+	map.fitBounds(bounds, 60);
+	if (map.getZoom() > 17) {
+		map.setZoom(17);
+	}
+}
+
+/*
+    Run a parking search and show the result (or the error) on the map
+*/
+async function runParkingSearch(searchPos, areaParams, coordAddress, address){
+	try {
+		const data = await getParkingsData(searchPos, userLocation, areaParams, searchRadius, nbMaxResults);
+		onFetchAddMarkers(data, [], coordAddress, address);
+	} catch(err) {
+		console.error(err);
+		setSearchMessage("Les parkings n'ont pas pu être récupérés (" + err.message + "). Le service OpenStreetMap est peut-être surchargé, réessayez dans un instant.", true);
 	}
 }
 
@@ -83,91 +109,42 @@ async function onFetchAddMarkers(data, allMarkers, coordAddress, address){
     Research parkings near the user's location
 */
 async function searchNearUser(){
-	let allMarkers = [];
-	let userMarker = null;
-	let areaParams = "";
-
-	let msgBox = document.getElementById('searchMsgBox');
-
-	msgBox.innerHTML="Récupération de la position...";
+	setSearchMessage("Récupération de votre position...");
 	await refreshUserLocation();
 	if(userLocation.lat == null || userLocation.lng == null){
-		console.error("position is required but could not be fetched");
-		alert("Votre position est requise");
-		msgBox.innerHTML="";
+		return; // the reason is already shown by refreshUserLocation()
+	}
+	_globalUserMarker = placeUserMarker();
+	await runParkingSearch(userLocation, "", null, null);
+}
+
+/*
+    Research parkings using the user's filters
+*/
+async function getSearchFilters() {
+	const selectElement = document.getElementById("selectSearchParams");
+	const areaName = selectElement.value;
+	const newNbMaxResults = Number(document.getElementById("nbMaxSlider").value);
+	const newSearchRadius = Number(document.getElementById("distanceSlider").value);
+
+	if(Number.isFinite(newNbMaxResults) && newNbMaxResults >= 1){
+		nbMaxResults = newNbMaxResults;
+	}
+	if(Number.isFinite(newSearchRadius) && newSearchRadius >= 0.5){
+		searchRadius = newSearchRadius;
+	}
+
+	if(areaName == "null" || areaName == ""){
+		// No area selected: apply the new radius and maximum around the user
+		await searchNearUser();
 		return;
 	}
 
-    // replace the user's marker
-	userMarker = placeUserMarker();
-	_globalUserMarker = userMarker;
-	
-
-	try{
-		getParkingsData(userLocation, userLocation, areaParams, searchRadius, nbMaxResults).then((data) =>{
-			onFetchAddMarkers(data, allMarkers, null, null);
-		}).catch((err)=>{
-            window.alert("Les données des parkings n'ont pas pu être récupéré.\nERROR:"+err);
-        });
-	} catch(err){
-		msgBox.innerHTML="";
-		console.error("Data could not be fetched or parsed from Overpass API");
-		alert("Les données n'ont pas pu être récupérées. Vous avez peut-être fait trop de requêtes en peu de temps ou le service est surchargé. Veuillez réessayer ultérieuremnt.")
-	}
-}
-
-
-/*
-    Research parkings using the user's filter
-*/
-async function getSearchFilters() {
-	let allMarkers = [];
-	let userMarker = null;
-	
-	//let areaParams = 'area[name="' + selectElement.options[selectElement.selectedIndex].value + '"];';
-	let selectElement = document.getElementById("selectSearchParams");
-	let areaParams = selectElement.options[selectElement.selectedIndex].value;
-	let newNbMaxResults = Number(document.getElementById("nbMaxSlider").value);
-	let newSearchRadius = Number(document.getElementById("distanceSlider").value);
-
-	
-	if(newNbMaxResults!=NaN && newNbMaxResults>=1){
-		nbMaxResults = newNbMaxResults;
-	} else {
-		alert("La valeur entrée pour le nombre max de parkings à afficher est incorrecte");
-	}
-	
-	if(newSearchRadius!=NaN && newSearchRadius>=0.5){
-		searchRadius = newSearchRadius;
-	} else {
-		alert("La valeur entrée pour le rayon de recherche est incorrecte");
-	}
-
-	if(areaParams == "null"){
-		// No area selected: apply the new radius and maximum around the user
-		searchNearUser();
-	} else {
-		let msgBox = document.getElementById('searchMsgBox');
-		msgBox.innerHTML="Récupération de la position...";
-		await refreshUserLocation();
-
-		 // replace the user's marker
-		userMarker = placeUserMarker();
-		_globalUserMarker = userMarker;	
-		
-		try{
-			// ["ref:INSEE"] keeps only French administrative areas (there are other "Paris" in the world)
-			getParkingsData(userLocation, userLocation, 'area[name="' + areaParams.replace(/"/g, '') + '"]["ref:INSEE"];', searchRadius, nbMaxResults).then((data) =>{
-				onFetchAddMarkers(data, allMarkers, null, null);
-			}).catch((err)=>{
-                window.alert("Les données des parkings n'ont pas pu être récupéré.\nERROR:"+err);
-            });
-		} catch(err){
-			msgBox.innerHTML="";
-			console.error("Data could not be fetched or parsed from Overpass API");
-			alert("Les données n'ont pas pu être récupérées. Vous avez peut-être fait trop de requêtes en peu de temps ou le service est surchargé. Veuillez réessayer ultérieuremnt.")
-		}
-	}
+	// The user's position is only used for the distances: don't wait for it
+	refreshUserLocation().then(() => { _globalUserMarker = placeUserMarker(); });
+	setSearchMessage("Recherche des parkings de « " + areaName + " »...");
+	// ["ref:INSEE"] keeps only French administrative areas (there are other "Paris" in the world)
+	await runParkingSearch(userLocation, 'area[name="' + areaName.replace(/"/g, '') + '"]["ref:INSEE"];', null, null);
 }
 
 
@@ -176,13 +153,12 @@ async function getSearchFilters() {
 */
 async function getCoordFromAddress(address){
 	const url = 'https://nominatim.openstreetmap.org/search?countrycodes=fr&limit=1&format=json&q=' + encodeURIComponent(address);
-	return fetch(url).then((res) => res.json()).then((out) => {
-		if(out.length == 0){
-			throw new Error("Adresse non trouvée");
-		}
-		let coord = {lat:parseFloat(out[0].lat), lng:parseFloat(out[0].lon)};
-		return coord;
-	}).catch(error => { throw error });
+	const response = await fetch(url);
+	const out = await response.json();
+	if(out.length == 0){
+		throw new Error("Adresse non trouvée");
+	}
+	return {lat: parseFloat(out[0].lat), lng: parseFloat(out[0].lon)};
 }
 
 
@@ -190,38 +166,22 @@ async function getCoordFromAddress(address){
     Research parkings around the coordinates of the address provided by the user
 */
 async function getParkingsNearAddress(address){
-	let allMarkers = [];
-	let userMarker = null;
-	let areaParams = "";
-
-	let msgBox = document.getElementById('searchMsgBox');
-	msgBox.innerHTML="Récupération de la position...";
-	
-	await refreshUserLocation();
-
- 	// replace the user's marker
-	userMarker = placeUserMarker();
-	_globalUserMarker = userMarker;
-	
 	if(address == ""){
-		msgBox.innerHTML="";
-		return -1;
+		return;
 	}
-	
-	msgBox.innerHTML="Récupération de l'adresse...";
-	getCoordFromAddress(address).then((coord) =>{
-		getParkingsData(coord, userLocation, areaParams, document.getElementById("distanceSlider").value, 100).then((data) =>{
-			onFetchAddMarkers(data, allMarkers, coord, address);
-		}).catch((err)=>{
-            window.alert("Les données des parkings n'ont pas pu être récupéré.\nERROR:"+err);
-        });
-	}).catch((err) => {
-		msgBox.innerHTML="";
-		let searchBox = document.getElementById("search-address-text");
-		searchBox.placeholder = 'Adresse inconnue';
-		searchBox.style.color = "red";
-		searchBox.style.borderColor = "red";
-	});
+	// The user's position is only used for the distances and the routes: don't wait for it
+	refreshUserLocation().then(() => { _globalUserMarker = placeUserMarker(); });
+
+	setSearchMessage("Recherche de l'adresse...");
+	let coord;
+	try {
+		coord = await getCoordFromAddress(address);
+	} catch(err) {
+		setSearchMessage("Adresse introuvable en France : « " + address + " »", true);
+		document.getElementById("search-address-text").classList.add("is-invalid");
+		return;
+	}
+	await runParkingSearch(coord, "", coord, address);
 }
 
 /*
@@ -264,8 +224,8 @@ function initMap() {
     
     const bottomRightDiv = document.createElement("div");
 	const topCenterDiv = document.createElement("div");
-    const locationButton = createMapButton(addLocationToMap, "Localisez-moi", "Cliquez pour recentrer la carte sur votre position");
-	const searchNearPosButton = createMapButton(searchNearUser, "Parkings autour de moi", "Cliquez pour lancer la recherche à partir de votre position");
+    const locationButton = createMapButton(addLocationToMap, "Localisez-moi", "Recentrer la carte sur votre position", "fa-location-crosshairs");
+	const searchNearPosButton = createMapButton(searchNearUser, "Parkings autour de moi", "Chercher les parkings autour de votre position", "fa-square-parking");
 
     bottomRightDiv.appendChild(locationButton);
     topCenterDiv.appendChild(searchNearPosButton);
@@ -499,37 +459,23 @@ function addLocationToMap(){
 			map.setCenter(new google.maps.LatLng(userLocation.lat, userLocation.lng));
 			map.setZoom(15);
 			_globalUserMarker = placeUserMarker();
-		} else {
-			console.error("position is required but could not be fetched");
-			alert("Votre position est requise");
 		}
-	}).catch((err)=>{
-        window.alert("La position n'a pas pu être rafraichi.\nERROR:"+err);
-    });
+	});
 }
 
 /* 
     General function to create button with 
 */
-function createMapButton(action, textContent, title) {
+function createMapButton(action, textContent, title, icon) {
+    // Styled by .map-control in app.css (same notched style as the other buttons)
     const controlButton = document.createElement("button");
-    controlButton.style.backgroundColor = "#fff";
-    controlButton.style.border = "2px solid #fff";
-    controlButton.style.borderRadius = "3px";
-    controlButton.style.boxShadow = "0 2px 6px rgba(0,0,0,.3)";
-    controlButton.style.color = "rgb(25,25,25)";
-    controlButton.style.cursor = "pointer";
-    controlButton.style.fontFamily = "Roboto,Arial,sans-serif";
-    controlButton.style.fontSize = "16px";
-    controlButton.style.lineHeight = "38px";
-    controlButton.style.margin = "8px 0 22px";
-    controlButton.style.padding = "0 5px";
-    controlButton.style.textAlign = "center";
-    controlButton.textContent = textContent;
+    controlButton.className = "btn btn--solid map-control";
+    controlButton.innerHTML = '<i class="fa-solid ' + icon + '" aria-hidden="true"></i> ';
+    controlButton.append(textContent);
     controlButton.title = title;
     controlButton.type = "button";
     controlButton.addEventListener("click", action);
-	return (controlButton);
+    return controlButton;
 }
 
 /*
@@ -577,7 +523,7 @@ function calculateAndDisplayRoute(directionsService, origin, destination/*, allM
         //showSteps(result, allMarkers, map);
       })
       .catch((e) => {
-        window.alert("Directions request failed due to " + e);
+        setSearchMessage("L'itinéraire n'a pas pu être calculé (" + e.message + ")", true);
       });
 }
 

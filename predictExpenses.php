@@ -3,7 +3,6 @@ require_once __DIR__ . '/PHP/config.php';
 require_login_page();
 $pageTitle = 'Prédiction des dépenses';
 ?>
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -15,23 +14,24 @@ $pageTitle = 'Prédiction des dépenses';
 <body>
 	<?php include_once("Header.php"); ?>
 
-	<div class="contentPredictExpenses">
-		<div class="graphsContainer">
-			<div id="graphLegend">
-                <div style="display:flex;">
-                    <div style="background-color: blue; height:10px; width:25px; margin:7px"></div>
-                    <span style="font-size:20px;" class="legendPredict"> : Valeurs réelles</span>
-                </div>
-                <br>
-                <div style="display:flex;">
-                    <div style="background-color: red; height:10px; width:25px; margin:7px"></div>
-                    <span style="font-size:20px;" class="legendPredict"> : Valeurs prédites</span>
-                </div>
-			</div>
-			<canvas class="graph" id="expensesPredict" ></canvas>
+	<section class="page-hero">
+		<div class="container">
+			<span class="eyebrow">Statistiques</span>
+			<h1>Prédiction des dépenses</h1>
+			<p>Une estimation de vos dépenses des 5 prochains mois, à partir de vos 6 derniers mois et de vos habitudes de chaque mois.</p>
 		</div>
-	</div>
+	</section>
+
+	<main id="main" class="container page">
+		<div class="card">
+			<div class="chart-legend" id="graphLegend">
+				<span class="legendPredict" style="--legend-clr: var(--chart-1)">Valeurs réelles</span>
+				<span class="legendPredict" style="--legend-clr: var(--chart-2)">Valeurs prédites</span>
+			</div>
+			<div class="chart-box"><canvas id="expensesPredict" aria-label="Prédiction des dépenses mensuelles"></canvas></div>
+		</div>
+	</main>
 	<?php include_once("Footer.php"); ?>
-	<script>window.onload = async function() {await predict(); }</script>
+	<script>window.addEventListener('load', () => predict());</script>
 </body>
 </html>

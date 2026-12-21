@@ -7,9 +7,14 @@
 <meta name="description" content="Ce site internet aide les automobilistes à trouver une place de parking facilement et rapidement."/>
 <meta name="author" content="MENEUST Robin, ETRILLARD Yann, KUSMIDER David, BARRÉ Romain, RUELLAN Baptiste"/>
 
+<!-- Theme chosen by the user (kept in the session), applied before the page is drawn -->
+<script>document.documentElement.dataset.theme = <?= json_encode(!empty($_SESSION['darkModeOn']) ? 'dark' : 'light') ?>;</script>
+
 <!-- Icons (served locally) -->
 <link rel="stylesheet" href="./assets/vendor/fontawesome/css/all.min.css" />
 
-<!-- Styling css file -->
-<link rel="stylesheet" type="text/css" href="./assets/css/style.css" />
+<!-- Design system: tokens (theme.css) then components and pages (app.css) -->
+<link rel="stylesheet" href="./assets/css/theme.css" />
+<link rel="stylesheet" href="./assets/css/app.css" />
+<script src="./JS/theme.js" defer></script>
 <link rel="icon" type="image/png" href="./assets/img/logo3.png" />

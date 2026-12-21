@@ -13,70 +13,70 @@ if (!$old && is_logged_in()) {
 
 <!DOCTYPE html>
 <html lang="fr">
-
 <head>
 	<?php include_once("head.php"); ?>
-	<link rel="stylesheet" type="text/css" href="./assets/css/form.css">
 </head>
 
 <body>
 	<?php include_once("Header.php"); ?>
-			<div class="containerForm">
-		<div class="form">
-			<div class="contact-info">
-				<h3 class="title">Demande de contact</h3>
-				<p class="text">
-				Un problème ? Une question ? Une suggestion ? Ou juste envie de nous envoyer un message ? N'hésitez pas à utiliser ce formulaire pour prendre contact avec l'équipe Park'O Top !
-				</p>
-				<?php if ($flash): ?>
-					<p class="form-flash <?= $flash['type'] === 'success' ? 'form-flash-success' : 'form-flash-error' ?>" role="alert"><?= e($flash['message']) ?></p>
-				<?php endif; ?>
+
+	<section class="page-hero">
+		<div class="container">
+			<span class="eyebrow">Support</span>
+			<h1>Contactez-nous</h1>
+			<p>Un problème, une question, une suggestion ? L'équipe Park'O Top vous répond.</p>
+		</div>
+	</section>
+
+	<main id="main" class="container page">
+		<div class="contact-grid">
+			<div class="card">
+				<h2>Demande de contact</h2>
+				<p>Un problème ? Une question ? Une suggestion ? Ou juste envie de nous envoyer un message ? N'hésitez pas à utiliser ce formulaire pour prendre contact avec l'équipe Park'O Top !</p>
+				<p class="muted"><i class="fa-solid fa-clock" aria-hidden="true"></i> Réponse sous 48 h ouvrées.</p>
 			</div>
 
-			<div class="contact-form">  
-
-			<form action="./PHP/formCheck.php" method="post" id="formMsg">
-					<h3 class="title">Contactez-nous</h3>
-					<div class="input-container">
-						<input class="input" type="text" name="firstName" maxlength="40" value="<?= e($old['firstName'] ?? '') ?>" required>
-						<label for="">Prénom</label>
-						<span>Prénom</span>
-					</div>
-					<div class="input-container">
-						<input class="input" type="text" name="lastName" maxlength="40" value="<?= e($old['lastName'] ?? '') ?>" required>
-						<label for="">Nom</label>
-						<span>Nom</span>
-					</div>
-					<div class="input-container">
-					<input class="input" type="email" name="email" maxlength="100" value="<?= e($old['email'] ?? '') ?>" required>
-						<label for="">Email</label>
-						<span>Email</span>
-					</div>            
-					<div class="input-container">
-						<select required name="typeMessage" class="select-type">
+			<div class="card">
+				<?php if ($flash): ?>
+					<div class="alert <?= $flash['type'] === 'success' ? 'alert--success' : 'alert--error' ?> form-flash" role="alert"><?= e($flash['message']) ?></div>
+				<?php endif; ?>
+				<form action="./PHP/formCheck.php" method="post" id="formMsg">
+					<div class="form-grid">
+						<div class="field">
+							<label for="contactFirstName">Prénom</label>
+							<input id="contactFirstName" type="text" name="firstName" maxlength="40" autocomplete="given-name" value="<?= e($old['firstName'] ?? '') ?>" required>
+						</div>
+						<div class="field">
+							<label for="contactLastName">Nom</label>
+							<input id="contactLastName" type="text" name="lastName" maxlength="40" autocomplete="family-name" value="<?= e($old['lastName'] ?? '') ?>" required>
+						</div>
+						<div class="field">
+							<label for="contactEmail">Email</label>
+							<input id="contactEmail" type="email" name="email" maxlength="100" autocomplete="email" value="<?= e($old['email'] ?? '') ?>" required>
+						</div>
+						<div class="field">
+							<label for="contactType">Type de message</label>
+							<select id="contactType" name="typeMessage" required>
 								<option value="issue" <?= ($old['typeMessage'] ?? 'issue') === 'issue' ? 'selected' : '' ?>>Problème</option>
 								<option value="question" <?= ($old['typeMessage'] ?? 'issue') === 'question' ? 'selected' : '' ?>>Question</option>
 								<option value="suggestion" <?= ($old['typeMessage'] ?? 'issue') === 'suggestion' ? 'selected' : '' ?>>Suggestion</option>
-						</select>
+							</select>
+						</div>
 					</div>
-
-					<div class="input-container">
-					<input class="input" type="text" name="subject" maxlength="40" value="<?= e($old['subject'] ?? '') ?>" required>
-						<label for="">Sujet du message</label>
-						<span>Sujet du message</span>
+					<div class="field">
+						<label for="contactSubject">Sujet du message</label>
+						<input id="contactSubject" type="text" name="subject" maxlength="40" value="<?= e($old['subject'] ?? '') ?>" required>
 					</div>
-
-					<div class="input-container textarea">
-						<textarea required name="message" class="input" maxlength="500"><?= e($old['message'] ?? '') ?></textarea>
-						<label for="">Message</label>
-						<span>Message</span>
+					<div class="field">
+						<label for="contactMessage">Message</label>
+						<textarea id="contactMessage" name="message" maxlength="500" required><?= e($old['message'] ?? '') ?></textarea>
 					</div>
-					<input type="submit" value="Soumettre le formulaire" class="btn" />
+					<button type="submit" class="btn btn--solid">Envoyer le message</button>
 				</form>
 			</div>
 		</div>
-	</div>
-	<script src="./JS/form.js"></script>
-			<?php include_once("Footer.php"); ?>
-	</body>
+	</main>
+
+	<?php include_once("Footer.php"); ?>
+</body>
 </html>

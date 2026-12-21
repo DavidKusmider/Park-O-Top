@@ -32,6 +32,8 @@ All keys and passwords are read from environment variables. Nothing secret is st
 
 The map is Google Maps. The parkings still come from OpenStreetMap (Google has no capacity data), through a server-side cache. Routes come from the Google Routes API; if it is not enabled, the public OSRM demo server takes over.
 
+Parkings come from the public Overpass servers, through a cache on the server. When they are all busy, the server uses Nominatim instead (same OpenStreetMap data). The free-slot estimate then uses the size of the town and is shown with "≈".
+
 Demo account (created on the first start of the database): `demo@parkotop.fr` / `Demo1234!`
 
 ### How to install Docker & Docker Compose

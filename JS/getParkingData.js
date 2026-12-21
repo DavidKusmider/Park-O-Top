@@ -285,8 +285,22 @@ async function getParkingsData(searchPos, userPos, areaName, maxDistance, maxEle
 */
 
 async function countNearbyElements(pos) {
-  const out = await osmData({ type: 'activity', lat: pos.lat, lng: pos.lng });
-  return out.counts;
+  try {
+    const out = await osmData({ type: 'activity', lat: pos.lat, lng: pos.lng });
+    return Array.isArray(out.counts) ? out.counts : null;
+  } catch (err) {
+    return null; // the estimate is then made from the size of the town
+  }
+}
+
+/*
+  Usual number of each activity within 500 m, by size of town.
+  Used when the real counts can't be fetched (OpenStreetMap servers busy).
+*/
+function typicalCounts(population) {
+  if (population > 500000) return [10, 2, 0, 1, 10, 0, 1, 6, 6, 10, 6];
+  if (population > 50000) return [8, 1, 0, 0, 10, 0, 0, 3, 4, 5, 4];
+  return [3, 0, 0, 0, 4, 0, 0, 1, 2, 1, 2];
 }
 
 /*
@@ -473,7 +487,11 @@ async function getNbOfAvailableSlots(parking) {
   ];
 
   // One request for the 11 activities (the filters themselves are in PHP/overpass.php)
-  const counts = await countNearbyElements(searchPos);
+  let counts = await countNearbyElements(searchPos);
+  parking.approximate = counts === null;
+  if (counts === null) {
+    counts = typicalCounts(cityPopulation);
+  }
   const data = activities.map((a, i) => ({
     weight: getWeight(cityPopulation, currentDate, a[1], a[2], a[3]),
     count: counts[i]

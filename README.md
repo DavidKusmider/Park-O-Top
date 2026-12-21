@@ -221,6 +221,11 @@ Set `SEARCH_COUNTRIES` to the same countries (for example `fr,be,nl,lu`) so that
 
 ## 🧱 Tech stack
 
+![Animated architecture: browser, Apache and PHP container, MySQL, and the services called from the browser and from the server](docs/assets/diagrams/architecture.svg)
+
+<details>
+<summary>Same chart in Mermaid</summary>
+
 ```mermaid
 flowchart LR
     B["🌐 Browser<br/>PHP pages + CSS + vanilla JS<br/>Leaflet · Chart.js"] -->|HTTP| A
@@ -234,6 +239,8 @@ flowchart LR
     B -.->|tiles| T["🗺️ CARTO basemaps"]
     B -.->|routes| R["🧭 OSRM · FOSSGIS"]
 ```
+
+</details>
 
 | Layer | Technology | Role in the project |
 | --- | --- | --- |

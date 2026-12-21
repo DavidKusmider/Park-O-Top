@@ -16,6 +16,10 @@ The page then calls small JSON endpoints in `PHP/` with `fetch()` to search, sav
 
 ## Layers
 
+![Animated layers: browser, Apache and PHP container, MySQL, file cache, and the outside services](assets/diagrams/architecture.svg)
+
+The same layers in Mermaid:
+
 ```mermaid
 flowchart TB
     subgraph Browser
@@ -84,6 +88,10 @@ flowchart TB
 `health.php` answers `ok` without a session or a database: Docker uses it for the health check.
 
 ## The life of a search
+
+![Animated search: address, rate limit, MySQL inside an imported region, else the cache and the Overpass servers](assets/diagrams/search-sequence.svg)
+
+The same steps in Mermaid:
 
 ```mermaid
 sequenceDiagram

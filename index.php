@@ -1,4 +1,4 @@
-<?php session_start(); ?>
+<?php require_once __DIR__ . '/PHP/config.php'; ?>
 
 <!DOCTYPE html>
 <html lang="fr">
@@ -8,7 +8,13 @@
 		<script src="./JS/global.js"></script>
 		<script src="./JS/map.js"></script>
 		<script src="./JS/getParkingData.js"></script>
-		<script src="https://maps.googleapis.com/maps/api/js?key=GOOGLE_MAPS_API_KEY&callback=initMap&v=weekly"	defer></script>
+		<script>
+			// Address typed in the header search bar (searched once the map is ready)
+			window.pendingAddressSearch = <?= json_encode(mb_substr(trim($_GET['q'] ?? ''), 0, 200), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+		</script>
+		<?php if (env('GOOGLE_MAPS_API_KEY') !== ''): ?>
+		<script src="https://maps.googleapis.com/maps/api/js?key=<?= e(urlencode(env('GOOGLE_MAPS_API_KEY'))) ?>&callback=initMap&v=weekly&language=fr&region=FR" defer></script>
+		<?php endif; ?>
 	</head>
 
 	<body>
@@ -16,7 +22,7 @@
 
 		<?php
 			if (isset($_GET["message"]) && !empty($_GET["message"]) ) {
-				$error_msg = htmlspecialchars($_GET["message"]);
+				$error_msg = $_GET["message"];
 				include("./PHP/errorMessage.php");
 			}
 		?>
@@ -35,21 +41,24 @@
 							<optgroup label="Département d'Île-de-France" id="departementsOptgroup"></optgroup>
 						</select>
 						<br><br><hr><br>
-						<label name="nbMaxSlider">Nombre maximum de parkings à afficher : </label>
+						<label for="nbMaxSlider">Nombre maximum de parkings à afficher : </label>
 						<br>
 						<input id="nbMaxSlider" name="nbMaxSlider" type="range" oninput="this.nextElementSibling.value = this.value;" value="10" min="1" max="200" step="1">
 						<output>10</output>
 						<br><br>
-						<label name="distanceSlider">Distance (en km) : </label>
+						<label for="distanceSlider">Distance (en km) : </label>
 						<input id="distanceSlider" name="distanceSlider" type="range" oninput="this.nextElementSibling.value = this.value;" value="1" min="0.5" max="10" step="0.5">
 						<output>1</output>
 					</form>
 					<br>
-					<a class="detailsButtons" style="position:absolute; color:black; --clr:#1e9bff" onclick="getSearchFilters()"><span>Appliquer mes filtres</span><i></i></a>
+					<a href="#" class="detailsButtons" style="position:absolute; color:black; --clr:#1e9bff" onclick="getSearchFilters(); return false;"><span>Appliquer mes filtres</span><i></i></a>
 				</div>
 			</div>
 
 			<div class="row">
+				<?php if (env('GOOGLE_MAPS_API_KEY') === ''): ?>
+				<p id="mapConfigError">La carte est indisponible : la variable GOOGLE_MAPS_API_KEY est vide dans le fichier .env.</p>
+				<?php endif; ?>
 				<div class="column" id="map"></div>
 				<span id="searchMsgBox"></span>
 				<div class="row" id="searchDetailsSideBar">				
@@ -95,26 +104,6 @@
 
 		<?php include_once("Footer.php"); ?>
 
-		<?php
-			if($_SERVER["REQUEST_METHOD"] == "POST"){
-				$address = $_POST["search-address-text"];
-
-				if(strlen($address) > 200){
-					$address = "";
-				}
-			}
-
-			if(isSet($address)){
-				echo '<script>'."\n";
-				echo 'let address = "'.$address.'";'."\n";
-				echo 'if(address == ""){'."\n";
-				echo '	console.log("chaîne vide ou trop de caractères");'."\n";
-				echo '} else{'."\n";
-				echo '	getParkingsNearAddress(address);'."\n";
-				echo '}'."\n";
-				echo '</script>'."\n";
-			} 
-		?>
 		<script>window.onload = initializeForms;</script>
 	</body>
 </html>

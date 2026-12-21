@@ -1,10 +1,8 @@
-<?php session_start();
+<?php
+require_once __DIR__ . '/config.php';
 
-if(!isset($_SESSION["currentParking"])){
-    header('location:../registerLogin.php?message=Veuillez vous connecter');
+if (!isset($_SESSION['currentParking'])) {
+	json_response(['error' => 'Aucun parking sélectionné'], 404);
 }
 
-echo json_encode($_SESSION["currentParking"]);
-exit;
-
-?>
+json_response($_SESSION['currentParking']);

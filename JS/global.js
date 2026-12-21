@@ -21,3 +21,12 @@ function zoomOut(element){
 	element.style.width = "45px";
 	element.setAttribute("onclick","zoomIn(this)");
 }
+
+/*
+	Escape a text before putting it in HTML
+*/
+function escapeHtml(text){
+	const div = document.createElement('div');
+	div.textContent = text == null ? "" : String(text);
+	return div.innerHTML;
+}

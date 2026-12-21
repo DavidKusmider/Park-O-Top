@@ -1,18 +1,26 @@
-<?php session_start();
+<?php
+require_once __DIR__ . '/PHP/config.php';
+$pageTitle = 'Contact';
+// One-time message after sending the form, and the values to prefill after an error
+$flash = $_SESSION['contactFlash'] ?? null;
+unset($_SESSION['contactFlash']);
+$old = $_SESSION['contactForm'] ?? [];
+// Prefill name and email for logged in users
+if (!$old && is_logged_in()) {
+	$old = ['firstName' => $_SESSION['VAR_profil']['firstName'], 'lastName' => $_SESSION['VAR_profil']['lastName'], 'email' => $_SESSION['VAR_profil']['email']];
+}
 ?>
 
 <!DOCTYPE html>
 <html lang="fr">
 
 <head>
-	<title>Formulaire</title>
-	<link rel="stylesheet" type="text/css" href="./assets/css/form.css">
 	<?php include_once("head.php"); ?>
+	<link rel="stylesheet" type="text/css" href="./assets/css/form.css">
 </head>
 
 <body>
 	<?php include_once("Header.php"); ?>
-	<body>
 			<div class="containerForm">
 		<div class="form">
 			<div class="contact-info">
@@ -20,23 +28,9 @@
 				<p class="text">
 				Un problème ? Une question ? Une suggestion ? Ou juste envie de nous envoyer un message ? N'hésitez pas à utiliser ce formulaire pour prendre contact avec l'équipe Park'O Top !
 				</p>
-				<?php
-				$error = $_GET['error'] ?? false;
-				$success = $_GET['success'] ?? false;
-				if (gettype($error) == "string" && (strlen($error) > 0)) //if we get redirected here with an error, we print it
-				{
-					echo '<p style="color:red; width:300px; overflow-wrap: break-word; font-size:20px;">';
-					echo $error;
-					echo '</p>';
-				}
-
-				if (gettype($success) == "string" && (strlen($success) > 0)) //if the form was a success, we print it
-				{
-					echo '<p style="color:green; width:300px; overflow-wrap: break-word; font-size:20px;">';
-					echo $success;
-					echo '</p>';
-				}
-				?>
+				<?php if ($flash): ?>
+					<p class="form-flash <?= $flash['type'] === 'success' ? 'form-flash-success' : 'form-flash-error' ?>" role="alert"><?= e($flash['message']) ?></p>
+				<?php endif; ?>
 			</div>
 
 			<div class="contact-form">  
@@ -44,36 +38,36 @@
 			<form action="./PHP/formCheck.php" method="post" id="formMsg">
 					<h3 class="title">Contactez-nous</h3>
 					<div class="input-container">
-						<input class="input" type="text" name="firstName" size='40' maxlength='40' required>
+						<input class="input" type="text" name="firstName" maxlength="40" value="<?= e($old['firstName'] ?? '') ?>" required>
 						<label for="">Prénom</label>
 						<span>Prénom</span>
 					</div>
 					<div class="input-container">
-						<input class="input" type="text" name="lastName" size='40' maxlength='40' required>
+						<input class="input" type="text" name="lastName" maxlength="40" value="<?= e($old['lastName'] ?? '') ?>" required>
 						<label for="">Nom</label>
 						<span>Nom</span>
 					</div>
 					<div class="input-container">
-					<input required class="input" type="email" name="email" size='40' maxlength='40' required>
+					<input class="input" type="email" name="email" maxlength="100" value="<?= e($old['email'] ?? '') ?>" required>
 						<label for="">Email</label>
 						<span>Email</span>
 					</div>            
 					<div class="input-container">
 						<select required name="typeMessage" class="select-type">
-								<option selected value="issue">Problème</option>
-								<option value="question">Question</option>
-								<option value="suggestion">Suggestion</option>
+								<option value="issue" <?= ($old['typeMessage'] ?? 'issue') === 'issue' ? 'selected' : '' ?>>Problème</option>
+								<option value="question" <?= ($old['typeMessage'] ?? 'issue') === 'question' ? 'selected' : '' ?>>Question</option>
+								<option value="suggestion" <?= ($old['typeMessage'] ?? 'issue') === 'suggestion' ? 'selected' : '' ?>>Suggestion</option>
 						</select>
 					</div>
 
 					<div class="input-container">
-					<input required class="input" type="text" name="subject" size='40' maxlength='40' required>
+					<input class="input" type="text" name="subject" maxlength="40" value="<?= e($old['subject'] ?? '') ?>" required>
 						<label for="">Sujet du message</label>
 						<span>Sujet du message</span>
 					</div>
 
 					<div class="input-container textarea">
-						<textarea required name="message" class="input" size='500' maxlength='500'></textarea>
+						<textarea required name="message" class="input" maxlength="500"><?= e($old['message'] ?? '') ?></textarea>
 						<label for="">Message</label>
 						<span>Message</span>
 					</div>

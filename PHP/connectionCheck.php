@@ -1,56 +1,43 @@
-<?php session_start();
+<?php
+require_once __DIR__ . '/config.php';
 
-// Vérifier que les champs ne sont pas vides. 
-if(!isset($_POST['email']) || empty($_POST['email']) || !isset($_POST['passwd']) || empty($_POST['passwd']) ){
-	// Redirection vers connexion.php
-	header('location:../registerLogin.php?message=Vous devez remplir les 2 champs pour vous connecter');
+function back_to_login(string $message): void {
+	header('Location: ../registerLogin.php?message=' . urlencode($message));
 	exit;
 }
 
-if($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['submit'])){
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+	back_to_login('Méthode non autorisée');
+}
 
-	
-	// Connect to database
-	$host = 'db';
-	$user = 'MYSQL_USER';
-	$pass = 'MYSQL_ROOT_PASSWORD';
-	$database = 'usersdata';
+$email = trim($_POST['email'] ?? '');
+$passwd = $_POST['passwd'] ?? '';
 
-	$link = mysqli_connect($host,'root', $pass, $database);
+if ($email === '' || $passwd === '') {
+	back_to_login('Vous devez remplir les 2 champs pour vous connecter');
+}
 
-	// Check connection
-	if (!$link) {
-		die("Erreur de connexion à la base de données : " . mysqli_connect_error());
-	}
+// Keep the email to prefill the form if the login fails
+$_SESSION['loginEmail'] = $email;
 
-	
-	// Si tout est correcte création de variables simplifiées et sécurisées.
-	$identifiant = $_POST['email'];
-	$passwd = $_POST['passwd'];	
+$stmt = db_query('SELECT idUser, lastName, firstName, email, passwd FROM Users WHERE email = ?', 's', [$email]);
+$user = $stmt->get_result()->fetch_assoc();
 
-	// verification Identifiant et mdp
+if (!$user || !password_verify($passwd, $user['passwd'])) {
+	back_to_login('Le mail et/ou le mot de passe ne sont pas bons');
+}
 
-	if($resultSQL = mysqli_query($link,"SELECT lastName, firstName, passwd, email FROM Users;")) {
-		while($tab = mysqli_fetch_assoc($resultSQL)){
-			if($identifiant == $tab["email"] &&  password_verify($passwd, $tab["passwd"])) {
-				$VAR_profil = array();
-				// Remplir les informations de la session
-				$VAR_profil['lastName'] = $tab["lastName"];
-				$VAR_profil['firstName'] = $tab["firstName"];
-				$VAR_profil['passwd'] = $tab["passwd"];
-				$VAR_profil['email'] = $tab["email"];
+// New session id after login (prevents session fixation)
+session_regenerate_id(true);
+unset($_SESSION['loginEmail']);
 
-				$_SESSION["VAR_profil"] = $VAR_profil;
-				mysqli_free_result($resultSQL);
-				// Redirection vers la page d'accueil
-				header('location:../index.php?message=Connecté'); //Remplacé index par profile.php
-				exit;
-			}
-		}
-		mysqli_free_result($resultSQL);
-		header('location:../registerLogin.php?message=Le mail et/ou le mot de passe ne sont pas bons');
-		exit;
-	}	
-} 
-	
-?>
+// The password hash is never stored in the session
+$_SESSION['VAR_profil'] = [
+	'idUser' => (int) $user['idUser'],
+	'lastName' => $user['lastName'],
+	'firstName' => $user['firstName'],
+	'email' => $user['email'],
+];
+
+header('Location: ../index.php?message=' . urlencode('Connecté'));
+exit;

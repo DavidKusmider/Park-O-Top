@@ -1,15 +1,12 @@
-<?php session_start(); 
-
-if(!isset($_SESSION['VAR_profil'])){
-	header('location:../registerLogin.php?message=Veuillez vous connecter');
-}
-
+<?php
+require_once __DIR__ . '/PHP/config.php';
+require_login_page();
+$pageTitle = 'Profil';
 ?>
 
 <!DOCTYPE html>
 <html lang="fr"> 
     <head>
-        <title>Profil</title>
         <?php include_once("head.php"); ?>
         <script src="JS/userProfile.js"></script>
     </head>
@@ -25,15 +22,15 @@ if(!isset($_SESSION['VAR_profil'])){
             <div class="contentPage">
                 <div class="dataProfile">
                     <h2>Nom</h2>
-                    <div id="lastNameProfile"><?php echo $_SESSION['VAR_profil']['lastName']?></div>
+                    <div id="lastNameProfile"><?= e($_SESSION['VAR_profil']['lastName']) ?></div>
                 </div>
                 <div class="dataProfile">
                     <h2>Prénom</h2>
-                    <div id="firstNameProfile"><?php echo $_SESSION['VAR_profil']['firstName']?></div>
+                    <div id="firstNameProfile"><?= e($_SESSION['VAR_profil']['firstName']) ?></div>
                 </div>
                 <div class="dataProfile">
                     <h2>Adresse email</h2>
-                    <div id="emailProfile"><?php echo $_SESSION['VAR_profil']['email']?></div>
+                    <div id="emailProfile"><?= e($_SESSION['VAR_profil']['email']) ?></div>
                 </div>
             </div>
         </div>        

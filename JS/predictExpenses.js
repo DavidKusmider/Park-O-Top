@@ -1,43 +1,37 @@
 const months=["null","janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 let graph = null;
+let currentTheme = "light";
+let predictPromise = null; // the graph is created only once, even if predict() is called twice
 
 // Change the theme of the graph
 
 
 async function switchPredictGraphTheme(theme) {
-    if(graph == null) {
-		await predict();
-    }
-	currentTheme = (graph.options.scales.x.grid.color === "lightgrey" ? "light" : "dark");
-    if (currentTheme != theme) {
-		if(theme == "dark") {
-            graph.options.plugins.title.color = "white";
-
-            graph.options.scales.x.grid.color = "white";
-            graph.options.scales.y.grid.color = "white";
-
-            graph.options.scales.x.ticks.color = "white";
-            graph.options.scales.y.ticks.color = "white";
-        } else {
-			graph.options.plugins.title.color = "black";
-
-            graph.options.scales.x.grid.color = "lightgrey";
-            graph.options.scales.y.grid.color = "lightgrey";
-
-            graph.options.scales.x.ticks.color = "black";
-            graph.options.scales.y.ticks.color = "black";
-        }
-
-        graph.update();
-    }  
+	currentTheme = theme;
+	applyPredictTheme();
 }
 
-
+function applyPredictTheme() {
+	if (graph == null) {
+		return;
+	}
+	const text = currentTheme == "dark" ? "white" : "black";
+	const grid = currentTheme == "dark" ? "rgba(255,255,255,0.3)" : "lightgrey";
+	graph.options.plugins.title.color = text;
+	for (const axis of ["x", "y"]) {
+		graph.options.scales[axis].grid.color = grid;
+		graph.options.scales[axis].ticks.color = text;
+	}
+	graph.update();
+}
 
 // Get data about a specific user (profile)
 
 async function getDataProfile(startDate, endDate, dataProfile) {
-	let url = "./PHP/queryMysqliReadOnly.php?start="+startDate+"&end="+endDate+"&data="+dataProfile;
+	let url = "./PHP/queryMysqliReadOnly.php?data="+encodeURIComponent(dataProfile);
+	if (startDate != null && endDate != null) {
+		url += "&start="+encodeURIComponent(startDate)+"&end="+encodeURIComponent(endDate);
+	}
     return fetch(url).then(function(response) {
 		if(response.status >= 200 && response.status < 300) {
 			return response.text();
@@ -61,7 +55,7 @@ function applyFunctionOnDateRange(start, end, f, data) {
 			result.push(f(month,start.year, data));
 		}
 		for(let year = start.year+1; year < end.year; year++){
-			for(let month = 1; month<12; month++){
+			for(let month = 1; month<=12; month++){ // (December used to be skipped)
 				result.push(f(month,year,data));
 			}
 		}
@@ -123,9 +117,22 @@ function getAverageOfArray(array) {
 	return avg / array.length;
 }
 
-// Predict the next expenses and create a graph to show it
+// Last day of the given month (month from 1 to 12)
 
-async function predict() {
+function lastDayOfMonth(year, month) {
+	return new Date(year, month, 0).getDate();
+}
+
+// Predict the next expenses and create a graph to show it (only once)
+
+function predict() {
+	if (predictPromise == null) {
+		predictPromise = createPrediction();
+	}
+	return predictPromise;
+}
+
+async function createPrediction() {
 	// Last months fetched
 	let currentDate = new Date();
 
@@ -138,7 +145,7 @@ async function predict() {
 	fixDate(startKnown);
 
 	let startKnownStr = dateToString(startKnown.year, startKnown.month,1);
-	let endKnownStr = dateToString(endKnown.year, endKnown.month,31);
+	let endKnownStr = dateToString(endKnown.year, endKnown.month, lastDayOfMonth(endKnown.year, endKnown.month)); // (the 31st is not a valid date for every month)
 
 	// Date ranges where is done the prediction
 	let startPredicted = {month:endKnown.month+1, year:endKnown.year};
@@ -149,20 +156,9 @@ async function predict() {
 	let xAxis = getMonthsArrayFromDateRanges(startKnown, endPredicted);
 
 	
-	let responseMeanMonths = await getDataProfile("null", "null", 'allExpensesByMonthMean');
-	
-	let meanMonths = null;
-	if(responseMeanMonths != "") {
-		meanMonths = JSON.parse(responseMeanMonths);
-	}
-	
-	let responseLastMonths = await getDataProfile(startKnownStr, endKnownStr, 'allExpensesByMonthInRange');
-	if(responseLastMonths == "" && responseMeanMonths == "") {
-		console.error("There is not enough data to make a prediction");
-		return;
-	}
-	
-	let lastMonths = JSON.parse(responseLastMonths);
+	// Average expenses of each month of the year: {"1": ..., "12": ...}
+	let meanMonths = JSON.parse(await getDataProfile(null, null, 'allExpensesByMonthMean'));
+	let lastMonths = JSON.parse(await getDataProfile(startKnownStr, endKnownStr, 'allExpensesByMonthInRange'));
 	// Last months are used to get if it increased or decreased recently
 	
 	let avg = 0;
@@ -183,7 +179,7 @@ async function predict() {
 		}
 	}
 	
-	compare * 0.1;
+	compare *= 0.1; // slope of the trend (was a statement without effect)
 	avg += compare; // to count the iteration with i=0
 	let predictionResult = new Array();
 	
@@ -191,14 +187,15 @@ async function predict() {
 		predictionResult[i] = compare * i + avg;
 	}
 	// Average by month to see if there are some habits (for instance during week-end or holidays those values might change)
-	let month = startPredicted.month;
+	let month = startPredicted.month; // from 1 to 12, like the keys of meanMonths
 	for(let i=0; i<predictionLength; i++){
-		if(month >= 12){
-			month = 0;
+		if(month > 12){
+			month = 1;
 		}
-		predictionResult[i] += meanMonths[month];
+		predictionResult[i] += meanMonths[month] || 0;
 		// avg of the 2 predicted value
 		predictionResult[i] /= 2;
+		predictionResult[i] = Math.max(0, Math.round(predictionResult[i] * 100) / 100);
 		month++;
 	}
 
@@ -224,7 +221,7 @@ async function predict() {
         },
         options:{
 			maintainAspectRatio: true,
-			responsive: false,
+			responsive: true,
 			plugins: {
 				legend: {
 					display: false,
@@ -238,9 +235,9 @@ async function predict() {
 			scales: {
 				y: {
 					display: true,
+					beginAtZero: true,
 					ticks: {
-						color:"black",
-						beginAtZero: true
+						color:"black"
 					},
 					grid: {
 						color: "lightgrey"
@@ -258,4 +255,5 @@ async function predict() {
 			}
         }
     });
+	applyPredictTheme();
 }

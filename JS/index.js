@@ -12,9 +12,9 @@ function initializeForms(){
 		addOption(arrondissements, value, value);
 	}
 	addOption(departements, "Paris", "75 Paris");
-	addOption(departements, "Seine-et-Marne", "77 Paris Seine-et-Marne");
+	addOption(departements, "Seine-et-Marne", "77 Seine-et-Marne");
 	addOption(departements, "Yvelines", "78 Yvelines");
-	addOption(departements, "Essone", "91 Essone");
+	addOption(departements, "Essonne", "91 Essonne");
 	addOption(departements, "Hauts-de-Seine", "92 Hauts-de-Seine");
 	addOption(departements, "Seine-Saint-Denis", "93 Seine-Saint-Denis");
 	addOption(departements, "Val-de-Marne", "94 Val-de-Marne");
@@ -26,10 +26,20 @@ function initializeForms(){
 */
 
 async function setCurrentParkingInSession(parking){
-	let url  = "./PHP/setCurrentParkingSession.php?lat="+parking.pos.lat+"&lng="+parking.pos.lng+"&name="+parking.name+"&nb="+parking.address.houseNumber+"&street="+parking.address.street+"&city="+parking.address.city+"&country="+parking.address.country+"&postal="+parking.address.postalCode;
-	await fetch(url).catch((err)=>{
-        console.error(err);
-    });
+	const address = parking.address || {};
+	const body = new URLSearchParams({
+		lat: parking.pos.lat,
+		lng: parking.pos.lng,
+		name: parking.name || "",
+		houseNumber: address.houseNumber || "",
+		street: address.street || "",
+		city: address.city || "",
+		country: address.country || "",
+		postalCode: address.postalCode || ""
+	});
+	await fetch("./PHP/setCurrentParkingSession.php", { method: "POST", body: body }).catch((err)=>{
+		console.error(err);
+	});
 }
 
 /*
@@ -48,11 +58,12 @@ function displaySelectedParking(parking){
 
 	nbSlotsTd.innerHTML = "Calcul en cours...";
 
-	addressTd.innerHTML = parking.address.formatted;
+	// textContent: data from OpenStreetMap is never interpreted as HTML
+	addressTd.textContent = parking.address ? parking.address.formatted : "Adresse inconnue";
 	if(parking.openingHours == ""){
-		openingHoursTd.innerHTML = "non spécifié";
+		openingHoursTd.textContent = "non spécifié";
 	} else{
-		openingHoursTd.innerHTML = parking.openingHours;
+		openingHoursTd.textContent = parking.openingHours;
 	}
 	
 	if(parking.fee == 0){
@@ -78,15 +89,13 @@ function displaySelectedParking(parking){
 	}
 
 	if(parking.nbFreeSlots == -1){
-		try{
-			getNbOfAvailableSlots(parking).then((nbAvailableSlots) => {
-				parking.nbFreeSlots = nbAvailableSlots;
-				nbSlotsTd.innerHTML = parking.nbFreeSlots +" / "+ parking.capacity;
-			});
-		} catch(err){
-			console.error("Data could not be fetched or parsed from Overpass API");
-			alert("Les données n'ont pas pu être récupérées. Vous avez peut-être fait trop de requêtes en peu de temps ou le service est surchargé. Veuillez réessayer ultérieuremnt.")
-		}
+		getNbOfAvailableSlots(parking).then((nbAvailableSlots) => {
+			parking.nbFreeSlots = nbAvailableSlots;
+			nbSlotsTd.textContent = parking.nbFreeSlots +" / "+ parking.capacity;
+		}).catch((err) => {
+			console.error("Data could not be fetched or parsed from Overpass API", err);
+			nbSlotsTd.textContent = "? / " + parking.capacity;
+		});
 	} else{
 		nbSlotsTd.innerHTML = parking.nbFreeSlots +" / "+ parking.capacity;
 	}
@@ -114,11 +123,11 @@ function displayRouteInstructions(table){
         let tdInstruction = document.createElement('td');
         let tdDistance = document.createElement('td');
 
-        tdInstruction.innerHTML = table[i].instruction;
+        tdInstruction.innerHTML = table[i].instruction; // HTML written by the Google Directions API
         tdInstruction.style.width = "635px";
         //tdInstruction.style.padding = "50px 10px 20px 30px";
 
-        tdDistance.innerHTML = table[i].distance;
+        tdDistance.textContent = table[i].distance;
         tdDistance.style.width = "95px";
         //tdDistance.style.padding = "50px 10px 20px 30px"; 
 

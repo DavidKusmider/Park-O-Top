@@ -1,205 +1,147 @@
-let months=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
-let year = "2023";
-let button = null;
+const months = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+let year = String(new Date().getFullYear());
 const regex = new RegExp('^([0-9]{4})$'); // used to check if the given date (year) is correct
 
 let visitsGraph = null;
 let expensesGraph = null;
+let currentTheme = "light";
+let initialized = false;
+
+// Colors of each graph for the light and the dark theme
+const COLORS = {
+    visits: { light: { border: "black", bg: "blue" }, dark: { border: "white", bg: "#CD1818" } },
+    expenses: { light: { border: "blue", bg: "black" }, dark: { border: "#CD1818", bg: "white" } }
+};
 
 /*
-    Change the theme of the given graph
+    Change the colors of the given graph (Chart.js 4)
 */
 
-function updateGraphTheme(graph, newTheme, borderColor, bgColor) {
-    if(graph == null)
+function applyGraphTheme(graph, colors, theme) {
+    if (graph == null)
         return;
-    let currentTheme = (graph.options.scales.xAxes[0].gridLines.color === "lightgrey" ? "light" : "dark");
-    if (currentTheme != newTheme) {
-        if(newTheme == "dark") {
-            graph.options.title.fontColor = "white";
+    const text = theme == "dark" ? "white" : "black";
+    const grid = theme == "dark" ? "rgba(255,255,255,0.3)" : "lightgrey";
 
-            graph.options.scales.xAxes[0].gridLines.color = "white";
-            graph.options.scales.yAxes[0].gridLines.color = "white";
-
-            graph.options.scales.xAxes[0].ticks.fontColor = "white";
-            graph.options.scales.yAxes[0].ticks.fontColor = "white";
-
-            graph.data.datasets[0].borderColor = borderColor.dark;
-            graph.data.datasets[0].backgroundColor = bgColor.dark;
-        } else {
-            graph.options.title.fontColor = "black";
-
-            graph.options.scales.xAxes[0].gridLines.color = "lightgrey";
-            graph.options.scales.yAxes[0].gridLines.color = "lightgrey";
-
-            graph.options.scales.xAxes[0].ticks.fontColor = "black";
-            graph.options.scales.yAxes[0].ticks.fontColor = "black";
-
-            graph.data.datasets[0].borderColor = borderColor.light;
-            graph.data.datasets[0].backgroundColor = bgColor.light;
-        }
-
-        graph.update();
-    }  
+    graph.options.plugins.title.color = text;
+    for (const axis of ["x", "y"]) {
+        graph.options.scales[axis].ticks.color = text;
+        graph.options.scales[axis].grid.color = grid;
+    }
+    graph.data.datasets[0].borderColor = colors[theme].border;
+    graph.data.datasets[0].backgroundColor = colors[theme].bg;
+    graph.update();
 }
 
-
 /*
-    Change the theme of all the graphs
+    Change the theme of all the graphs (called by footer.js)
 */
 
-function switchUserGraphsTheme(darkModeOn) {
-    if(visitsGraph == null && expensesGraph == null) {
-        initialize();
-    }
-
-    updateGraphTheme(visitsGraph, darkModeOn, {light:"black", dark:"white"}, {light:"blue", dark:"#CD1818"});
-    updateGraphTheme(expensesGraph, darkModeOn, {light:"blue", dark:"#CD1818"}, {light:"black", dark:"white"});
+function switchUserGraphsTheme(theme) {
+    currentTheme = theme;
+    applyGraphTheme(visitsGraph, COLORS.visits, theme);
+    applyGraphTheme(expensesGraph, COLORS.expenses, theme);
 }
 
 /*
-    Initialize the page userGraphs.php
+    Initialize the page userGraphs.php (only once)
 */
 
 function initialize() {
-    button = document.getElementById('refreshDate');
-    button.addEventListener("click",function(){refreshDate();});
-
-    sendQueryGraph('./PHP/queryMysqliReadOnly.php?data=expenses&y='+year).then((result) =>{
-        if(expensesGraph != null){
-            visitsGraph.destroy();
-        }
-        expensesGraph = createExpensesGraph(result);
+    if (initialized)
+        return;
+    initialized = true;
+    document.getElementById('yearGraph').value = year;
+    document.getElementById('refreshDate').addEventListener("click", function (event) {
+        event.preventDefault();
+        refreshDate();
     });
-    
-    sendQueryGraph('./PHP/queryMysqliReadOnly.php?data=visits&y='+year).then((result) =>{
-        if(visitsGraph != null){
-            visitsGraph.destroy();
-        }
-        visitsGraph = createVisitsGraph(result);
-    });
+    loadGraphs();
 }
 
 /*
     Create a graph with Chart.js
 */
 
-function createGraph(idCanvas, type, yValues, borderColor, bgColor, doFill, title){
-    return new Chart(idCanvas, {
+function createGraph(idCanvas, type, yValues, colors, title) {
+    const graph = new Chart(idCanvas, {
         type: type,
-        data:{
-            labels:months,
+        data: {
+            labels: months,
             datasets: [{
                 data: yValues,
-                borderColor: borderColor,
-                backgroundColor: bgColor,
-                fill: doFill
+                borderColor: colors.light.border,
+                backgroundColor: colors.light.bg,
+                fill: false
             }]
         },
-        options:{
+        options: {
             responsive: true,
-            legend: {display: false},
-            title: {
-                display: true,
-                text: title,
-                fontColor: "black"
+            plugins: {
+                legend: { display: false },
+                title: { display: true, text: title, color: "black" }
             },
             scales: {
-                yAxes: [{
-                    display: true,
-                    ticks: {
-                        fontColor:"black",
-                        beginAtZero: true
-                    },
-                    gridLines: { color: "lightgrey" }
-                }],
-                xAxes: [{
-                    display: true,
-                    ticks: { 
-                        color: "red",
-                        fontColor:"black", 
-                    },
-                    gridLines: { color: "lightgrey" }
-                }]
+                y: { beginAtZero: true, ticks: { color: "black" }, grid: { color: "lightgrey" } },
+                x: { ticks: { color: "black" }, grid: { color: "lightgrey" } }
             }
         }
     });
+    applyGraphTheme(graph, colors, currentTheme);
+    return graph;
 }
 
 /*
-    Create a graph giving the total number of visits per month for the given year
+    Fetch the monthly values for the given url and return an array of 12 numbers
 */
 
-function createVisitsGraph(visitsValues){
-    return createGraph("visits", "bar", visitsValues, "black", "blue", false, "Nombre de stationnements par mois");
-}
-
-/*
-    Create a graph giving the total number of expenses per month for the given year
-*/
-
-function createExpensesGraph(expensesValues){
-    return createGraph("expenses", "line", expensesValues, "blue", "black", false, "Dépenses par mois");
-}
-
-/*
-    Send data to the given url, fetch the result and return it in an array
-*/
-
-async function sendQueryGraph(url){
-    let result = [0,0,0,0,0,0,0,0,0,0,0,0];
-    // example : [{"d":"4","n":"12.00"}]
-    return fetch(url).then(function(response) {
-        if(response.status >= 200 && response.status < 300) {
-            return response.json();
+async function sendQueryGraph(url) {
+    const result = new Array(12).fill(0);
+    try {
+        const response = await fetch(url);
+        if (!response.ok) {
+            throw new Error(response.statusText);
         }
-        throw new Error(response.statusText);
-    })
-    .then(function(response) {
-        if(response != ""){
-			let result = new Array;
-			for(let i=0; i<12; i++)
-				result[i] = 0;
-			for(let i=0; i<response.length; i++) {
-				if(response[i].month-1 >= 0) // -1 because here 0 is for January
-				result[response[i].month-1] = response[i].value;
-			}
-            return result;
+        const values = await response.json();
+        for (const value of values) {
+            if (value.month >= 1 && value.month <= 12) // -1 because here 0 is for January
+                result[value.month - 1] = value.value;
         }
-    }).catch((err)=>{
+    } catch (err) {
         console.error(err);
-    });
+    }
+    return result;
 }
 
 /*
-    Change the date of the data displayed in the 2 graphs
+    Load (or reload) the 2 graphs for the selected year
 */
 
-function refreshDate(){
-    let tempYear = document.getElementById('yearGraph').value;
-    let tempYearInt = parseInt(tempYear)
-    if(regex.test(tempYear) && tempYearInt >= 2000){
-        year = tempYear;
+async function loadGraphs() {
+    const [expenses, visits] = await Promise.all([
+        sendQueryGraph('./PHP/queryMysqliReadOnly.php?data=expenses&y=' + year),
+        sendQueryGraph('./PHP/queryMysqliReadOnly.php?data=visits&y=' + year)
+    ]);
 
-        sendQueryGraph('./PHP/queryMysqliReadOnly.php?data=expenses&y='+year).then((result) =>{
-            if(expensesGraph != null){
-                expensesGraph.destroy();
-            }
-            expensesGraph = createExpensesGraph(result);
-        }).catch((err)=>{
-            console.error(err);
-        });
-        
-        sendQueryGraph('./PHP/queryMysqliReadOnly.php?data=visits&y='+year).then((result) =>{
-            if(visitsGraph != null){
-                visitsGraph.destroy();
-            }
-            visitsGraph = createVisitsGraph(result);
-        }).catch((err)=>{
-            console.error(err);
-        });
-    } else{
+    if (expensesGraph != null)
+        expensesGraph.destroy();
+    expensesGraph = createGraph("expenses", "line", expenses, COLORS.expenses, "Dépenses par mois en " + year + " (€)");
+
+    if (visitsGraph != null)
+        visitsGraph.destroy();
+    visitsGraph = createGraph("visits", "bar", visits, COLORS.visits, "Nombre de stationnements par mois en " + year);
+}
+
+/*
+    Change the year of the data displayed in the 2 graphs
+*/
+
+function refreshDate() {
+    const tempYear = document.getElementById('yearGraph').value;
+    if (regex.test(tempYear) && parseInt(tempYear) >= 2000) {
+        year = tempYear;
+        loadGraphs();
+    } else {
         alert("Mauvais format de date");
     }
 }
-

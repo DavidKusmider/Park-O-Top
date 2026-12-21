@@ -1,10 +1,11 @@
-<?php session_start(); ?>
+<?php
+require_once __DIR__ . '/PHP/config.php';
+$pageTitle = 'Données personnelles';
+?>
 
 <!DOCTYPE html>
 <html lang="fr">
     <head>
-        <meta charset="UTF-8">
-        <title> Données Personnelles </title>
         <?php include_once("head.php"); ?>
     </head>
 

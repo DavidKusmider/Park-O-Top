@@ -1,17 +1,13 @@
-<?php session_start();
-
-if(!isset($_SESSION['VAR_profil'])){
-	header('location:../registerLogin.php?message=Veuillez vous connecter');
-}
-
+<?php
+require_once __DIR__ . '/PHP/config.php';
+require_login_page();
+$pageTitle = 'Historique détaillé';
 ?>
 
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-	<title>Détails Profil</title>
 	<?php include_once("head.php"); ?>
-	<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 	<script src="JS/fullHistory.js"></script>
 </head>
 

@@ -1,2 +1,3 @@
-data/infoContact.json
+/data/infoContact.json
 .env
+.env.local

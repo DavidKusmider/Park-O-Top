@@ -1,20 +1,17 @@
-<?php session_start(); 
-
-if(!isset($_SESSION['VAR_profil'])){
-	header('location:../registerLogin.php?message=Veuillez vous connecter');
-}
-
+<?php
+require_once __DIR__ . '/PHP/config.php';
+require_login_page();
+$pageTitle = 'Historique';
 ?>
 
 <!DOCTYPE html>
 <html lang="fr"> 
     <head>
-        <title>Historique</title>
         <?php include_once("head.php"); ?>
         <script src="JS/userProfile.js"></script>
     </head>
 
-    <body onload="refreshDate()">
+    <body onload="initDates()">
         <?php include_once("Header.php"); ?>
 
         <div id="banner" class="contentProfil">
@@ -25,11 +22,11 @@ if(!isset($_SESSION['VAR_profil'])){
             <div id="navProfileTime">
 
                 <div>
-                    <label for=date>DU</label>
-                    <input type="date" id="Start_date" class="date_input" name="Start_date" oninput="refreshDate()" min="2010-01-01" max="2030-12-31" require>
+                    <label for="Start_date">DU</label>
+                    <input type="date" id="Start_date" class="date_input" name="Start_date" oninput="refreshDate()" min="2010-01-01" max="2030-12-31">
 
-                    <label for=date>AU</label>
-                    <input type="date" id="End_date" class="date_input" name="End_date" oninput="refreshDate()" min="2010-01-01" max="2030-12-31" require>
+                    <label for="End_date">AU</label>
+                    <input type="date" id="End_date" class="date_input" name="End_date" oninput="refreshDate()" min="2010-01-01" max="2030-12-31">
                 </div>
                     
 
@@ -48,9 +45,9 @@ if(!isset($_SESSION['VAR_profil'])){
                     <td id="visitedProfileTable"></td>
                 </tr>
                 <tr id="profileTableLink">
-                    <td class="hideBorderCells"><a href="userGraphs.php" class="detailsButtons" style="--clr:#1e9bff"><span>DETAIL GRAPHIQUE</span><i></i></a></td>
-                    <td class="hideBorderCells"><a href="predictExpenses.php" class="detailsButtons" style="--clr:#ffba42"><span>Prédiction des dépenses</span><i></i></a></td></td>
-                    <td class="hideBorderCells"><a href="userGraphs.php" class="detailsButtons" style="--clr:#6eff3e"><span>DETAIL HISTOGRAMME</span><i></i></a></td>
+                    <td class="hideBorderCells"><a href="userGraphs.php" class="detailsButtons" style="--clr:#1e9bff"><span>GRAPHIQUES</span><i></i></a></td>
+                    <td class="hideBorderCells"><a href="predictExpenses.php" class="detailsButtons" style="--clr:#ffba42"><span>Prédiction des dépenses</span><i></i></a></td>
+                    <td class="hideBorderCells"><a href="fullHistory.php" class="detailsButtons" style="--clr:#6eff3e"><span>LISTE DES VISITES</span><i></i></a></td>
                 </tr>
 			</table>
 

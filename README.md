@@ -18,11 +18,18 @@ For instance you may get the warning : `Warning: mysqli_connect(): (HY000/2002)`
 
 ## Installation
 
-### API keys
+### Configuration (.env)
 
-For security reasons we disabled the API keys that are used in this project.
-So, you will need to add your own ones in the JS and PHP files.
-The API keys needed are for Google Maps API and OpenCage A
+All keys and passwords are read from environment variables. Nothing secret is stored in the code.
+
+1. Copy the example file: `cp .env.example .env` (`.env` is ignored by git).
+2. Fill in the values:
+   - `GOOGLE_MAPS_API_KEY`: Google Maps JavaScript API key, from https://console.cloud.google.com/google/maps-apis (restrict it to your domain).
+   - `OPENCAGE_API_KEY`: OpenCage Geocoding key, from https://opencagedata.com/dashboard (used by the server only).
+   - `SMTP_*` and `CONTACT_RECIPIENT`: optional, to receive the contact form by email (Gmail app password: https://myaccount.google.com/apppasswords).
+   - `MYSQL_*`: database passwords of your choice.
+
+Demo account (created on the first start of the database): `demo@parkotop.fr` / `Demo1234!`
 
 ### How to install Docker & Docker Compose
 
@@ -34,7 +41,7 @@ Depending on your distribution:
 - From the installation script: `curl −s https://get.docker.com/ | sudo sh`
 
 Then:
-- Install Docker Compose: `sudo apt install docker-compose`
+- Install the Docker Compose plugin: `sudo apt install docker-compose-plugin`
 
 #### Windows
 
@@ -43,12 +50,12 @@ Then:
 
 ### How to build the containers
 
-Run the following command in the root of this project (parking-app/): `docker-compose up -d`
+Run the following command in the root of this project (parking-app/): `docker compose up -d`
 
 
 ### How to stop the containers
 
-Run the following command in the root of this project (parking-app/): `docker-compose down`
+Run the following command in the root of this project (parking-app/): `docker compose down`
 
 
 #### If you get an error:
@@ -58,11 +65,8 @@ Run the following command in the root of this project (parking-app/): `docker-co
 	2. `sudo gpasswd -a $USER docker`
 	3. `sudo service docker restart`
 	4. `sudo chown $USER /var/run/docker.sock`
-	5. If docker-compose still doesn't work then try restarting your computer
-- If you can run `docker-compose up -d` but you get the error : `Error starting userland proxy: listen tcp4 0.0.0.0:3306: bind: address already in use`. The port used by the container may already be used so:
-	1. Open `parking-app/docker-compose.yml`
-	2. Change the port at the line `- "3307:3307"` in `ports` in `db` to another (`"3308:3308"` for instance)
-	3. `docker-compose up -d`
+	5. If docker compose still doesn't work then try restarting your computer
+- If port 8000 is already used, change `APP_PORT` in `.env` and run `docker compose up -d` again.
 
 ## Execution
 
@@ -76,7 +80,7 @@ Go to http://localhost:8000/ in your web browser
 2. Get the CONTAINER ID (1st column) of the mysql IMAGE
 3. Replace CONTAINER_ID with what you got in (2.), in `docker exec -ti CONTAINER_ID bash` and run it
 4. Enter `mysql -p`
-6. Enter the password that was defined in the environment variable MYSQL_ROOT_PASSWORD in docker-compose.yml
+6. Enter the password that was defined in the variable MYSQL_ROOT_PASSWORD in .env
 7. Enter `use usersdata;`
 8. Enter the queries you want to do
 

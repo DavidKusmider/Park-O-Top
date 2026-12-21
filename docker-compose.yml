@@ -1,4 +1,3 @@
-version: '3'
 services:
   php-apache-environment:
     container_name: php-apache
@@ -7,20 +6,24 @@ services:
       dockerfile: Dockerfile
     depends_on:
       - db
+    env_file:
+      - path: .env
+        required: false
     volumes:
       - .:/var/www/html
     ports:
-      - "8000:80"
+      - "${APP_PORT:-8000}:80"
   db:
     container_name: db
     image: mysql
     restart: always
+    env_file:
+      - path: .env
+        required: false
     environment:
-      MYSQL_ROOT_PASSWORD: MYSQL_ROOT_PASSWORD
-      MYSQL_DATABASE: usersdata
-      MYSQL_USER: MYSQL_USER
-      MYSQL_PASSWORD: MYSQL_PASSWORD
-    ports:
-      - "3307:3307"
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-usersdata}
+      MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER in .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
     volumes:
-      - ./data/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./data/init.sql:/docker-entrypoint-initdb.d/init.sql:ro

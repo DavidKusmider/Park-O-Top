@@ -1,60 +1,62 @@
-<?php session_start(); 
-
-//var_dump($_SESSION);
+<?php
+require_once __DIR__ . '/PHP/config.php';
+// Already logged in: nothing to do here
+if (is_logged_in()) {
+    header('Location: index.php');
+    exit;
+}
+$pageTitle = 'Connexion';
+$register = $_SESSION['registerForm'] ?? [];
+$loginEmail = $_SESSION['loginEmail'] ?? '';
+$showRegister = ($_GET['form'] ?? '') === 'Register';
 ?>
 
 <!DOCTYPE html>
-<html>
+<html lang="fr">
     <head>
-        <meta charset="UTF-8">
-        <title>Inscription</title>
-    
-        <link rel="stylesheet" type="text/css" href="assets/css/register_login.css">
-        <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.6.3/css/all.css">
         <?php include_once("head.php"); ?>
+        <link rel="stylesheet" type="text/css" href="assets/css/register_login.css">
     </head>
 
     <body>
-    <!-- include header there : <?php //include('Header.php'); ?> -->
         <?php include_once("Header.php"); ?>
 
 
         <?php 
             if (isset($_GET["message"]) && !empty($_GET["message"]) ) {
-                $error_msg = htmlspecialchars($_GET["message"]);
+                $error_msg = $_GET["message"];
                 include("PHP/errorMessage.php");
             }
         ?>
         <div class="CONN-INSC">
-            <div class="container_INS_CONN" id="container">
+            <div class="container_INS_CONN<?= $showRegister ? ' right-panel-active' : '' ?>" id="container">
                 <div class="form-container sign-up-container"> 
                     <form action="./PHP/registrationCheck.php" method="POST" class="form"> 
                         <h1 class="titleLogin">Créer un compte</h1>
                         
 
                         <div class="input-container">
-                            <input type="text" name="lastName" class="text-input"id="name" placeholder=""  value="<?= isset($_SESSION["VAR_profil"]["lastName"]) && $_SESSION["VAR_profil"]["lastName"] != "error" ? $_SESSION["VAR_profil"]["lastName"] : "";?>" required  >
-                            <label for="nom" class="label">Nom</label>
+                            <input type="text" name="lastName" class="text-input" id="registerLastName" placeholder="" maxlength="100" autocomplete="family-name" value="<?= e($register['lastName'] ?? '') ?>" required>
+                            <label for="registerLastName" class="label">Nom</label>
                         </div>  
                         
                         <div class="input-container">
-                            <input type="text" name="firstName" class="text-input" id="prenom" placeholder="" value="<?= isset($_SESSION["VAR_profil"]["firstName"]) && $_SESSION["VAR_profil"]["firstName"] != "error" ? $_SESSION["VAR_profil"]["firstName"] : "";?>" required >
-                            <label for="prenom" class="label">Prenom</label>
+                            <input type="text" name="firstName" class="text-input" id="registerFirstName" placeholder="" maxlength="100" autocomplete="given-name" value="<?= e($register['firstName'] ?? '') ?>" required>
+                            <label for="registerFirstName" class="label">Prénom</label>
                         </div>
 
                         <div class="input-container">
-                            <input type="email" name="email" class="text-input" id="mail" placeholder="" value="<?= isset($_SESSION["VAR_profil"]["email"]) && $_SESSION["VAR_profil"]["email"] != "error" ? $_SESSION["VAR_profil"]["email"] : "";?>" required >
-                            <label for="mail" class="label">adresse-mail</label>
+                            <input type="email" name="email" class="text-input" id="registerEmail" placeholder="" maxlength="100" autocomplete="email" value="<?= e($register['email'] ?? '') ?>" required>
+                            <label for="registerEmail" class="label">Adresse e-mail</label>
                         </div>
 
                         <div class="input-container">
-                            <input type="password" name="passwd" class="text-input" id="mdp" placeholder="" value="<?= isset($_SESSION["VAR_profil"]["passwd"]) && $_SESSION["VAR_profil"]["passwd"] != "error" ? $_SESSION["VAR_profil"]["passwd"] : "";?>"  required>
-                            <label for="mdp" class="label">Mot de passe</label>
+                            <input type="password" name="passwd" class="text-input" id="registerPasswd" placeholder="" minlength="8" autocomplete="new-password" required>
+                            <label for="registerPasswd" class="label">Mot de passe (8 caractères min.)</label>
                         </div>
 
-                        <input type="checkbox" name="valid_conditions" required>
-                        <span class="checkmark">Agreed to terms and conditions</span>
-                        <input type="submit"  name="submit" value="Register" class="btn">
+                        <label class="checkmark"><input type="checkbox" name="valid_conditions" required> J'accepte les <a href="personalData.php" target="_blank">conditions d'utilisation</a></label>
+                        <input type="submit"  name="submit" value="S'inscrire" class="btn">
                     </form>
                 </div>
 
@@ -62,12 +64,12 @@
                     <form action="./PHP/connectionCheck.php" method="POST" class="form"> 
                         <h1 class="titleLogin">Se connecter</h1>
                         <div class="input-container">
-                            <input type="email" name="email" class="text-input"id="mail" placeholder="" value="<?= isset($_SESSION["VAR_profil"]["email"]) && $_SESSION["VAR_profil"]["email"] != "error" ? $_SESSION["VAR_profil"]["email"] : "";?>" required >
-                            <label for="email" class="label">adresse-mail</label>
+                            <input type="email" name="email" class="text-input" id="loginEmail" placeholder="" autocomplete="username" value="<?= e($loginEmail) ?>" required>
+                            <label for="loginEmail" class="label">Adresse e-mail</label>
                         </div>
                         <div class="input-container">
-                            <input type="password" name="passwd" class="text-input"id="mdp" placeholder="" value=""  required>
-                            <label for="passwd" class="label">Mot de passe</label>
+                            <input type="password" name="passwd" class="text-input" id="loginPasswd" placeholder="" autocomplete="current-password" required>
+                            <label for="loginPasswd" class="label">Mot de passe</label>
                         </div>
                         <input type="submit"  name="submit" value="Se connecter" class="btn">
                     </form>

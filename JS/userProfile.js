@@ -1,10 +1,5 @@
-let months=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
-let year = "2023";
-let button = null;
-const regex = new RegExp('^([0-9]{4})$'); // used to check if the given date (year) is correct
-
 async function getDataProfile(startDate, endDate, dataProfile) {
-    let url = "./PHP/queryMysqliReadOnly.php?start="+startDate+"&end="+endDate+"&data="+dataProfile;
+    let url = "./PHP/queryMysqliReadOnly.php?start="+encodeURIComponent(startDate)+"&end="+encodeURIComponent(endDate)+"&data="+encodeURIComponent(dataProfile);
     return fetch(url).then(function(response) {
         if(response.status >= 200 && response.status < 300) {
             return response.text();
@@ -43,20 +38,37 @@ function searchData(startDate, endDate) {
     let visited = document.getElementById('visitedProfileTable');   
     
     getDataProfile(startDate, endDate, 'expensesProfile').then((response)=> {
-        expenses.innerHTML = response ? response+" €" : "0 €";
+        expenses.textContent = (response ? Number(response).toFixed(2) : "0.00") + " €";
     }).catch((err)=>{
         console.error(err);
     });
     getDataProfile(startDate, endDate, 'visitedProfile').then((response)=> {
-        visited.innerHTML = response ? response : "0";
+        visited.textContent = response ? response : "0";
     }).catch((err)=>{
         console.error(err);
     });
     getDataProfile(startDate, endDate, 'favoriteProfile').then((response)=> {
-        favorite.innerHTML = response ? response : "Aucun parking favori";
+        favorite.textContent = response ? response : "Aucun parking favori";
     }).catch((err)=>{
         console.error(err);
     });
+}
+
+/*
+    Default period: from the first allowed date to today, so the totals show on page load
+*/
+function initDates() {
+    const start = document.getElementById("Start_date");
+    const end = document.getElementById("End_date");
+    const today = new Date();
+    if (start.value === "") {
+        start.value = "2010-01-01";
+    }
+    if (end.value === "") {
+        end.value = dateToString(today.getFullYear(), today.getMonth() + 1, today.getDate());
+    }
+    end.max = dateToString(today.getFullYear() + 1, 12, 31);
+    refreshDate();
 }
 
 function refreshDate() {

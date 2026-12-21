@@ -1,17 +1,14 @@
-<?php session_start();
-
-if(!isset($_SESSION['VAR_profil'])){
-	header('location:../registerLogin.php?message=Veuillez vous connecter');
-}
-
+<?php
+require_once __DIR__ . '/PHP/config.php';
+require_login_page();
+$pageTitle = 'Prédiction des dépenses';
 ?>
 
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-	<title>Détails Profil</title>
 	<?php include_once("head.php"); ?>
-	<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+	<script src="./assets/vendor/chartjs/chart.umd.min.js"></script>
 	<script src="JS/predictExpenses.js"></script>
 </head>
 

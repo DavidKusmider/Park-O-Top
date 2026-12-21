@@ -1,183 +1,137 @@
-<?php session_start();
+<?php
+/*
+	Read-only statistics about the logged in user (JSON or plain text answers)
+	Every query is filtered on the user id stored in the session.
+*/
+require_once __DIR__ . '/config.php';
+require_login_api();
 
-class ValueWithDate {
-	public $year;
-	public $month;
-	public $value;
+$data = $_GET['data'] ?? '';
+$idUser = current_user_id();
 
-	function __construct($year, $month, $value)  {
-		$this->year = $year;
-		$this->month = $month;
-		$this->value = $value;
-	}
+function money($value): float {
+	return round((float) $value, 2);
 }
 
-class Parking {
-	public $expenses;
-	public $name;
-	public $houseNumber;
-	public $street;
-	public $city;
-	public $country;
-	public $postalCode;
-
-	function __construct($e, $n, $h, $s, $ci, $co, $p) {
-		$this->expenses = $e;
-		$this->name = $n;
-		$this->houseNumber = $h;
-		$this->street = $s;
-		$this->city = $ci;
-		$this->country = $co;
-		$this->postalCode = $p;
+function require_range(): array {
+	$start = $_GET['start'] ?? '';
+	$end = $_GET['end'] ?? '';
+	if (!valid_date($start) || !valid_date($end) || $start > $end) {
+		json_response(['error' => 'Dates invalides'], 400);
 	}
+	return [$start, $end];
 }
 
-class ParkingFull extends Parking {
-	public $dateVisited;
+switch ($data) {
+	// Expenses or visits per month for one year
+	case 'expenses':
+	case 'visits':
+		$year = filter_var($_GET['y'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1970, 'max_range' => 2100]]);
+		if ($year === false) {
+			json_response(['error' => 'Année invalide'], 400);
+		}
+		$aggregate = $data === 'expenses' ? 'SUM(expenses)' : 'COUNT(*)';
+		$stmt = db_query(
+			"SELECT MONTH(dateVisited) AS m, $aggregate AS n FROM ParkingVisite
+			 WHERE idUser = ? AND YEAR(dateVisited) = ? GROUP BY MONTH(dateVisited)",
+			'ii', [$idUser, $year]
+		);
+		$result = [];
+		foreach ($stmt->get_result() as $row) {
+			$result[] = ['year' => $year, 'month' => (int) $row['m'], 'value' => money($row['n'])];
+		}
+		json_response($result);
 
-	function __construct($d, $e, $n, $h, $s, $ci, $co, $p) {
-		parent::__construct($e, $n, $h, $s, $ci, $co, $p);
-		$this->dateVisited = $d;
-	}
-}
-
-class ParkingGroupBy extends Parking {
-	public $nbVisits;
-
-	function __construct($nbVisits, $e, $n, $h, $s, $ci, $co, $p) {
-		parent::__construct($e, $n, $h, $s, $ci, $co, $p);
-		$this->nbVisits = $nbVisits;
-	}
-}
-
-if($_SERVER['REQUEST_METHOD'] == 'GET' && isset($_GET["data"])){
-	if(!isset($_SESSION["VAR_profil"]["email"])){
+	case 'idUser':
+		echo $idUser;
 		exit;
-	}
 
-	// Connect to database
-	$host = 'db';
-	$user = 'MYSQL_USER';
-	$pass = 'MYSQL_ROOT_PASSWORD';
-	$database = 'usersdata';
+	// Summary of the history page
+	case 'expensesProfile':
+		[$start, $end] = require_range();
+		$stmt = db_query('SELECT COALESCE(SUM(expenses), 0) FROM ParkingVisite WHERE idUser = ? AND dateVisited BETWEEN ? AND ?', 'iss', [$idUser, $start, $end]);
+		echo money($stmt->get_result()->fetch_row()[0]);
+		exit;
 
-	$link = mysqli_connect($host,'root', $pass, $database);
+	case 'visitedProfile':
+		[$start, $end] = require_range();
+		$stmt = db_query('SELECT COUNT(*) FROM ParkingVisite WHERE idUser = ? AND dateVisited BETWEEN ? AND ?', 'iss', [$idUser, $start, $end]);
+		echo (int) $stmt->get_result()->fetch_row()[0];
+		exit;
 
-	$data=$_GET["data"];
+	case 'favoriteProfile':
+		[$start, $end] = require_range();
+		$stmt = db_query(
+			"SELECT COALESCE(p.name, CONCAT_WS(' ', a.houseNumber, a.street, a.city)) AS favpark
+			 FROM ParkingVisite v JOIN Parking p ON p.idParking = v.idParking JOIN Addresses a ON a.idAddress = p.idAddress
+			 WHERE v.idUser = ? AND v.dateVisited BETWEEN ? AND ?
+			 GROUP BY p.idParking ORDER BY COUNT(*) DESC LIMIT 1",
+			'iss', [$idUser, $start, $end]
+		);
+		$row = $stmt->get_result()->fetch_assoc();
+		echo $row ? $row['favpark'] : '';
+		exit;
 
-	// Check connection
-	if (!$link) {
-		die("Erreur de connexion à la base de données : " . mysqli_connect_error());
-	}
-
-	$result = array();
-
-	if(isset($_GET["y"])){
-		if($data == "expenses"){
-			$query = "SELECT MONTH(dateVisited) AS m, SUM(expenses) AS n FROM ParkingVisite p JOIN Users u ON p.idUser = u.idUser WHERE email = \"".$_SESSION["VAR_profil"]["email"]."\" AND YEAR(dateVisited) = \"".$_GET["y"]."\" GROUP BY MONTH(dateVisited);";
-		} else if($data == "visits"){
-			$query = "SELECT MONTH(dateVisited) AS m, COUNT(dateVisited) AS n FROM ParkingVisite p JOIN Users u ON p.idUser = u.idUser WHERE email = \"".$_SESSION["VAR_profil"]["email"]."\" AND YEAR(dateVisited) = \"".$_GET["y"]."\" GROUP BY MONTH(dateVisited);";
-		} else {
-			exit;
+	// Average expenses for each month of the year (index 1 to 12), used by the prediction
+	case 'allExpensesByMonthMean':
+		$stmt = db_query(
+			'SELECT m, AVG(total) AS expenses FROM (
+				SELECT MONTH(dateVisited) AS m, SUM(expenses) AS total FROM ParkingVisite WHERE idUser = ?
+				GROUP BY YEAR(dateVisited), MONTH(dateVisited)
+			 ) t GROUP BY m',
+			'i', [$idUser]
+		);
+		$result = array_fill(1, 12, 0.0);
+		foreach ($stmt->get_result() as $row) {
+			$result[(int) $row['m']] = money($row['expenses']);
 		}
+		json_response($result);
 
-		if($resultSQL = mysqli_query($link,$query)) {			
-			$result = array();
-			while($row = mysqli_fetch_assoc($resultSQL)){
-				array_push($result, new ValueWithDate(intval($_GET["y"]), intval($row["m"]), floatval(number_format((float) $row["n"], 2, '.', ''))));
-			}
-			echo json_encode($result);
+	// Total expenses per month in a date range
+	case 'allExpensesByMonthInRange':
+		[$start, $end] = require_range();
+		$stmt = db_query(
+			'SELECT YEAR(dateVisited) AS y, MONTH(dateVisited) AS m, SUM(expenses) AS total FROM ParkingVisite
+			 WHERE idUser = ? AND dateVisited BETWEEN ? AND ? GROUP BY YEAR(dateVisited), MONTH(dateVisited)',
+			'iss', [$idUser, $start, $end]
+		);
+		$result = [];
+		foreach ($stmt->get_result() as $row) {
+			$result[] = ['year' => (int) $row['y'], 'month' => (int) $row['m'], 'value' => money($row['total'])];
 		}
-	} else if($data == "idUser"){
-		$query = "SELECT idUser FROM Users WHERE email = \"".$_SESSION['VAR_profil']['email']."\";";
-		if($resultSQL = mysqli_query($link,$query)) {
-			if($row = mysqli_fetch_assoc($resultSQL)) {
-				echo $row['idUser'];
-			}
+		json_response($result);
+
+	// Every visit, most recent first
+	case 'allVisitsFull':
+		$stmt = db_query(
+			'SELECT v.dateVisited, v.expenses, p.name, a.houseNumber, a.street, a.city, a.country, a.postalCode
+			 FROM ParkingVisite v JOIN Parking p ON p.idParking = v.idParking JOIN Addresses a ON a.idAddress = p.idAddress
+			 WHERE v.idUser = ? ORDER BY v.dateVisited DESC, v.idVisite DESC',
+			'i', [$idUser]
+		);
+		$result = [];
+		foreach ($stmt->get_result() as $row) {
+			$row['expenses'] = money($row['expenses']);
+			$result[] = $row;
 		}
-	} else if(isset($_GET["start"]) && isset($_GET["end"])) {
-		if(!isset($_SESSION["VAR_profil"]["email"])) {
-			exit;
+		json_response($result);
+
+	// Visits grouped by parking
+	case 'allVisits':
+		$stmt = db_query(
+			'SELECT COUNT(*) AS nbVisits, SUM(v.expenses) AS expenses, p.name, a.houseNumber, a.street, a.city, a.country, a.postalCode
+			 FROM ParkingVisite v JOIN Parking p ON p.idParking = v.idParking JOIN Addresses a ON a.idAddress = p.idAddress
+			 WHERE v.idUser = ? GROUP BY p.idParking, a.idAddress ORDER BY nbVisits DESC',
+			'i', [$idUser]
+		);
+		$result = [];
+		foreach ($stmt->get_result() as $row) {
+			$row['nbVisits'] = (int) $row['nbVisits'];
+			$row['expenses'] = money($row['expenses']);
+			$result[] = $row;
 		}
+		json_response($result);
 
-		$start=$_GET["start"];
-		$end=$_GET["end"];
-
-		// Check connection
-		if (!$link) {
-			die("Erreur de connexion à la base de données : " . mysqli_connect_error());
-		}
-
-		if($data == "expensesProfile") {
-			$query = "SELECT SUM(expenses) AS total FROM ParkingVisite p JOIN Users u ON p.idUser = u.idUser WHERE email = \"".$_SESSION["VAR_profil"]["email"]."\" AND dateVisited BETWEEN CAST(\"".$start."\" AS DATE) AND CAST(\"".$end."\" AS DATE);";
-
-			if($resultSQL = mysqli_query($link,$query)) {
-				if($row = mysqli_fetch_assoc($resultSQL)) {
-					echo $row["total"];
-				}
-			}
-
-		} else if($data == "favoriteProfile") {
-			$query = "SELECT p.name AS favpark FROM ParkingVisite v JOIN Users u ON v.idUser = u.idUser JOIN Parking p  ON p.idParking = v.idParking WHERE email = \"".$_SESSION["VAR_profil"]["email"]."\" AND dateVisited BETWEEN CAST(\"".$start."\" AS DATE) AND CAST(\"".$end."\" AS DATE) GROUP BY p.idParking ORDER BY COUNT(p.idParking) DESC LIMIT 1;";
-
-			if($resultSQL = mysqli_query($link,$query)) {
-				if($row = mysqli_fetch_assoc($resultSQL)) {
-					echo $row["favpark"];
-				}
-			}
-
-		} else if($data == "visitedProfile") {
-			$query = "SELECT COUNT(idVisite) AS visPark FROM ParkingVisite p JOIN Users u ON p.idUser = u.idUser WHERE email = \"".$_SESSION["VAR_profil"]["email"]."\" AND dateVisited BETWEEN CAST(\"".$start."\" AS DATE) AND CAST(\"".$end."\" AS DATE);";
-			
-			if($resultSQL = mysqli_query($link,$query)) {
-				if($row = mysqli_fetch_assoc($resultSQL)) {
-					echo $row["visPark"];
-				}
-			}
-		} else if($data == "allExpensesByMonthMean") {
-			$query = "SELECT MONTH(dateVisited) as monthVisited, AVG(expenses) AS expenses FROM ParkingVisite p JOIN Users u ON p.idUser = u.idUser WHERE email = \"".$_SESSION["VAR_profil"]["email"]."\" GROUP BY MONTH(dateVisited);";
-			$result = array_fill(1, 12, 0.0);
-			if($resultSQL = mysqli_query($link,$query)) {
-				while($row = mysqli_fetch_assoc($resultSQL)){
-					$result[$row["monthVisited"]] = floatval(number_format((float) $row["expenses"], 2, '.', '')); // convert string to float with a 0.01 precision
-				}
-				
-				if(!empty($result)){
-					echo json_encode($result);
-				}
-			}
-		} else if($data == "allExpensesByMonthInRange") {
-			$query = "SELECT YEAR(dateVisited) AS yearVisited, MONTH(dateVisited) AS monthVisited, COALESCE(SUM(expenses),0) AS expenses FROM ParkingVisite p JOIN Users u ON p.idUser = u.idUser WHERE email = \"".$_SESSION["VAR_profil"]["email"]."\" AND dateVisited BETWEEN STR_TO_DATE(\"".$start."\", \"%Y-%m-%d\") AND STR_TO_DATE(\"".$end."\", \"%Y-%m-%d\") GROUP BY YEAR(dateVisited), MONTH(dateVisited);";
-			if($resultSQL = mysqli_query($link,$query)) {			
-				$result = array();
-				while($row = mysqli_fetch_assoc($resultSQL)){
-					array_push($result, new ValueWithDate(intval($row["yearVisited"]), intval($row["monthVisited"]), floatval(number_format((float) $row["expenses"], 2, '.', ''))));
-				}
-				echo json_encode($result);
-			}
-		}
-	} else if($data == "allVisitsFull") {
-		$query = "SELECT dateVisited AS d, expenses AS e, name AS n, houseNumber AS h, street AS s, city AS ci, country AS co, postalCode AS p FROM ParkingVisite v JOIN Users u ON v.idUser = u.idUser JOIN Parking p ON p.idParking = v.idParking JOIN Addresses a ON a.idAddress = p.idAddress WHERE email = \"".$_SESSION["VAR_profil"]["email"]."\" ORDER BY dateVisited DESC;";
-
-		if($resultSQL = mysqli_query($link,$query)) {
-			$result = array();
-			while($row = mysqli_fetch_assoc($resultSQL)){
-				array_push($result, new ParkingFull($row["d"], floatval(number_format((float) $row["e"], 2, '.', '')), $row["n"], $row["h"], $row["s"], $row["ci"], $row["co"], $row["p"]));
-			}
-			echo json_encode($result);
-		}
-	} else if($data == "allVisits") {
-		$query = "SELECT COUNT(p.idParking) AS nb, SUM(expenses) AS e, name AS n, houseNumber AS h, street AS s, city AS ci, country AS co, postalCode AS p FROM ParkingVisite v JOIN Users u ON v.idUser = u.idUser JOIN Parking p ON p.idParking = v.idParking JOIN Addresses a ON a.idAddress = p.idAddress WHERE email = \"".$_SESSION["VAR_profil"]["email"]."\" GROUP BY p.idParking";
-
-		if($resultSQL = mysqli_query($link,$query)) {
-			$result = array();
-			while($row = mysqli_fetch_assoc($resultSQL)){
-				array_push($result, new ParkingGroupBy($row["nb"], floatval(number_format((float) $row["e"], 2, '.', '')), $row["n"], $row["h"], $row["s"], $row["ci"], $row["co"], $row["p"]));
-			}
-			echo json_encode($result);
-		}
-	}
-	exit;
+	default:
+		json_response(['error' => 'Paramètre data inconnu'], 400);
 }
-
-?>

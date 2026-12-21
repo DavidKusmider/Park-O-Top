@@ -30,9 +30,9 @@ function getCapacity(data, surface) {
   Surface -> capacity : https://www.dimensions.com/element/90-degree-parking-spaces-layouts
   400m² -> 12 slots
   */
-  let capacity = { value: 0, approx: false };
+  let capacity = 0;
 
-  if (data.hasOwnProperty('capacity')) {
+  if (data.hasOwnProperty('capacity') && !isNaN(parseInt(data.capacity))) {
     // The capacity is in the data given so we can directly use it
     capacity = parseInt(data.capacity);
   } else {
@@ -77,7 +77,7 @@ function getPaymentMethod(data) {
     }
   }
   if (data.hasOwnProperty('payment:coins')) {
-    if (data["payment:coins"] == "yes" || data["payment:cash"] == "only") {
+    if (data["payment:coins"] == "yes" || data["payment:coins"] == "only") {
       payment.cash = 1;
     } else if (payment.cash == -1 && data["payment:coins"] == "no") {
       payment.cash = 0;
@@ -92,14 +92,22 @@ function getPaymentMethod(data) {
     }
   }
   if (data.hasOwnProperty('payment:debit_card')) {
-    if (data["payment:debit_card"] == "yes" || data["payment:credit_card"] == "only") {
+    if (data["payment:debit_card"] == "yes" || data["payment:debit_card"] == "only") {
       payment.card = 1;
     } else if (payment.card == -1 && data["payment:debit_card"] == "no") {
       payment.card = 0;
     }
   }
 
-  return payment.card;
+  return payment;
+}
+
+/*
+  Build the URL of an Overpass API query (the query is URL-encoded)
+*/
+
+function overpassUrl(query) {
+  return 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
 }
 
 /*
@@ -107,33 +115,12 @@ function getPaymentMethod(data) {
 */
 
 async function getAddressFromPos(pos) {
-  const response = await fetch("https://api.opencagedata.com/geocode/v1/json?q=" + pos.lat + "+" + pos.lng + "&key=OPENCAGE_API_KEY").catch((err) => {
-    console.error(err)
-  });
-  const json = await response.json();
-
-  let street = "";
-  if (json.results[0].components.hasOwnProperty("street")) {
-    street = json.results[0].components.street;
-  } else {
-    street = json.results[0].components.road;
+  // The server calls OpenCage with the key stored in .env
+  const response = await fetch("./PHP/geocode.php?lat=" + encodeURIComponent(pos.lat) + "&lng=" + encodeURIComponent(pos.lng));
+  const address = await response.json();
+  if (!response.ok) {
+    throw new Error(address.error || "Adresse introuvable");
   }
-
-  let city = "";
-  if (json.results[0].components.hasOwnProperty("city")) {
-    city = json.results[0].components.city;
-  } else {
-    city = json.results[0].components.town;
-  }
-
-  let address = {
-    houseNumber: json.results[0].components.house_number,
-    street: street,
-    city: city,
-    postalCode: json.results[0].components.postcode,
-    country: json.results[0].components.country,
-    formatted: json.results[0].formatted
-  };
   return address;
 }
 
@@ -184,11 +171,11 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
   let url = '';
   if (areaParams == "") {
     // default query: search near a point (user or address)
-    url = 'https://overpass-api.de/api/interpreter?data=[out:json];(way[amenity=parking](around:' + searchRadius + ',' + searchPos.lat + ',' + searchPos.lng + ');relation[amenity=parking](around:' + searchRadius + ',' + searchPos.lat + ',' + searchPos.lng + ');node[amenity=parking][capacity](around:' + searchRadius + ',' + searchPos.lat + ',' + searchPos.lng + '););out bb ' + maxElements + ';';
+    url = overpassUrl('[out:json];(way[amenity=parking](around:' + searchRadius + ',' + searchPos.lat + ',' + searchPos.lng + ');relation[amenity=parking](around:' + searchRadius + ',' + searchPos.lat + ',' + searchPos.lng + ');node[amenity=parking][capacity](around:' + searchRadius + ',' + searchPos.lat + ',' + searchPos.lng + '););out bb ' + maxElements + ';');
   }
   else {
     // query with a specific area
-    url = 'https://overpass-api.de/api/interpreter?data=[out:json];(' + areaParams + 'way[amenity=parking](area);relation[amenity=parking](area);node[amenity=parking][capacity](area););out bb ' + maxElements + ';';
+    url = overpassUrl('[out:json];(' + areaParams + 'way[amenity=parking](area);relation[amenity=parking](area);node[amenity=parking][capacity](area););out bb ' + maxElements + ';');
   }
 
   let data = [];
@@ -196,11 +183,11 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
   try {
     msgBox.innerHTML = "Récupération des données..."; // Used to display in a span a message to the user
     const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error("Overpass API : " + response.status);
+    }
     const out = await response.json();
     let nbParkings = out.elements.length;
-    if (areaParams != "") {
-      nbParkings--; // to ignore the "area" element at the end of the json
-    }
 
     msgBox.innerHTML = "Traitement des données...";
 
@@ -218,6 +205,10 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
       };
 
       let surface = 0;
+
+      if (out.elements[i].type == "area" || !out.elements[i].tags || out.elements[i].tags.amenity != "parking") {
+        continue; // ignore the "area" elements used to filter the search
+      }
 
       if (out.elements[i].type != "node") {
         // We consider that its position is at the the center of its area
@@ -239,10 +230,9 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
       if (out.elements[i].hasOwnProperty("tags")) {
         parking.paymentMethod = getPaymentMethod(out.elements[i].tags);
         if (parking.fee == -1) {
-          if (parking.paymentMethod == 1 || parking.paymentMethod == 1) {
+          // No "fee" tag: if a payment method is accepted, the parking is not free
+          if (parking.paymentMethod.card == 1 || parking.paymentMethod.cash == 1) {
             parking.fee = 1;
-          } else if (parking.paymentMethod == 0 && parking.paymentMethod == 0) {
-            parking.fee = 0;
           }
         }
 
@@ -279,7 +269,7 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
 */
 
 async function fetchNearbyElements(pos, params, weightValue) {
-  url = 'https://overpass-api.de/api/interpreter?data=[out:json];(node' + params + '(around:500,' + pos.lat + ',' + pos.lng + ');way' + params + '(around:500,' + pos.lat + ',' + pos.lng + ');relation' + params + '(around:500,' + pos.lat + ',' + pos.lng + '););out count;';
+  const url = overpassUrl('[out:json];(node' + params + '(around:500,' + pos.lat + ',' + pos.lng + ');way' + params + '(around:500,' + pos.lat + ',' + pos.lng + ');relation' + params + '(around:500,' + pos.lat + ',' + pos.lng + '););out count;');
   return fetch(url).then((res) => res.json()).then((out) => {
     let result = { weight: weightValue, count: parseInt(out.elements[0].tags.total) };
     return result;
@@ -290,17 +280,8 @@ async function fetchNearbyElements(pos, params, weightValue) {
   Get the name of the city where is located the given point defined by its latitude and longitude
 */
 async function getCityName(pos) {
-  try {
-    const response = await fetch("https://api.opencagedata.com/geocode/v1/json?q=" + pos.lat + "+" + pos.lng + "&key=OPENCAGE_API_KEY&limit=1")
-    const json = await response.json();
-    if (json.results[0].components.hasOwnProperty("city")) {
-      return json.results[0].components.city;
-    } else {
-      return json.results[0].components.town;
-    }
-  } catch (err) {
-    throw err;
-  }
+  const address = await getAddressFromPos(pos);
+  return address.city;
 }
 
 /*
@@ -308,16 +289,21 @@ async function getCityName(pos) {
 */
 
 async function getCityPopulation(pos) {
+  // Optional data: if it can't be fetched, the prediction is made without it
   try {
     const city = await getCityName(pos);
-    const response = await fetch('https://nominatim.openstreetmap.org/search.php?city="' + city + '"&format=json&extratags=1');
+    if (!city) {
+      return 0;
+    }
+    const response = await fetch('https://nominatim.openstreetmap.org/search?countrycodes=fr&format=json&extratags=1&limit=1&city=' + encodeURIComponent(city));
     const json = await response.json();
-    if (json != undefined && json.length != 0) {
-      return json[0].extratags.population;
+    if (json.length != 0 && json[0].extratags && json[0].extratags.population) {
+      return parseInt(json[0].extratags.population) || 0;
     }
   } catch (err) {
-    throw err;
+    console.warn("City population not available", err);
   }
+  return 0;
 }
 
 
@@ -378,7 +364,7 @@ function getTimePeriod(hour) {
 }
 
 /*
-  Return true if we are during holidays in France (2023 dates only)
+  Return true if we are during school holidays in France (approximate dates, zone C)
 */
 
 function isHolidays(date) {
@@ -437,7 +423,7 @@ function getAvailability(data) {
   let availability = 0.0;
 
   // for each activity types (shops, ...), we add its associated value (weight * number of occurrences) to the final score (unavailability here)
-  for (e of data) {
+  for (const e of data) {
     // We flatten x because, for instance, it doesn't make a lot of difference if there are 1 or 3 shops, especially since we don't know how big those shops are, so we want to limit the value between 0 and 10, to avoid getting way too big values
     availability += e.weight * flatten(e.count, 10, 1);
   }
@@ -464,7 +450,7 @@ async function getNbOfAvailableSlots(parking) {
   let searchPos = parking.pos;
   let promises = new Array();
   let date = new Date();
-  let currentDate = { hour: date.getHours(), month: date.getMonth() };
+  let currentDate = { hour: date.getHours(), month: date.getMonth() + 1, day: date.getDate() }; // months from 1 to 12, like isHolidays()
 
   // the following line isn't in the try/catch since the size of the population in the current area is more optional than necessary for our calculations, it give a more accurate value but we should not stop our function if we don't have it
   let cityPopulation = await getCityPopulation(searchPos);
@@ -484,7 +470,7 @@ async function getNbOfAvailableSlots(parking) {
 
     promises.push(fetchNearbyElements(searchPos, '[parking]', getWeight(cityPopulation, currentDate, 0.0, { morning: true, noon: true, afternoon: true, evening: true, night: true }, -0.8)));
 
-    data = await Promise.all(promises);
+    const data = await Promise.all(promises);
 
     let availability = getAvailability(data);
     let numberOfSlots = Math.floor(availability * capacity);

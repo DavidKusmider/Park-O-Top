@@ -1,5 +1,8 @@
-CREATE DATABASE IF NOT EXISTS usersdata;
-USE usersdata;
+-- Runs once, on the first start of the database container,
+-- inside the database named by MYSQL_DATABASE (.env).
+
+-- The file is UTF-8 (accents in the demo data)
+SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS Addresses(
 	idAddress INT NOT NULL AUTO_INCREMENT,
@@ -44,10 +47,11 @@ CREATE TABLE IF NOT EXISTS ParkingVisite(
 
 -- Data used for testing purposes
 
-INSERT INTO Addresses VALUES(NULL,'12 bis','rue du test', 'VilleTest', 'France', 99999, 0.0, 0.0);
-INSERT INTO Addresses VALUES(NULL,'145','avenue test', 'VilleJS', 'France', 00000, 1.0, -1.0);
+INSERT INTO Addresses VALUES(NULL,'12 bis','Quai de la Tournelle', 'Paris', 'France', 75005, 48.850800000000, 2.354800000000);
+INSERT INTO Addresses VALUES(NULL,'145','Avenue du Parc', 'Cergy', 'France', 95000, 49.037400000000, 2.075600000000);
 
-INSERT INTO Users VALUES(NULL,"a@a.fr", 'Meneust', 'Robin', '$2y$10$vHaaNO6oH26q62ZWjv/5NedtNvq9ydh1mctHvq/P27UzZlsTW3Y46');
+-- Demo account: demo@parkotop.fr / Demo1234!
+INSERT INTO Users VALUES(NULL,'demo@parkotop.fr', 'Démo', 'Compte', '$2y$10$shBjEXVEe4NIlc8.EojzVu.sm1.26.rKTk85faAPAgcYMLDH7OIaK');
 
 INSERT INTO Parking VALUES(NULL, 1, 'Parking du port');
 INSERT INTO Parking VALUES(NULL, 1, 'Parking souterrain');

@@ -143,7 +143,10 @@ async function getSearchFilters() {
 		alert("La valeur entrée pour le rayon de recherche est incorrecte");
 	}
 
-	if(areaParams != "null"){
+	if(areaParams == "null"){
+		// No area selected: apply the new radius and maximum around the user
+		searchNearUser();
+	} else {
 		let msgBox = document.getElementById('searchMsgBox');
 		msgBox.innerHTML="Récupération de la position...";
 		await refreshUserLocation();
@@ -153,7 +156,8 @@ async function getSearchFilters() {
 		_globalUserMarker = userMarker;	
 		
 		try{
-			getParkingsData(userLocation, userLocation, 'area[name="' + areaParams + '"];', searchRadius, nbMaxResults).then((data) =>{
+			// ["ref:INSEE"] keeps only French administrative areas (there are other "Paris" in the world)
+			getParkingsData(userLocation, userLocation, 'area[name="' + areaParams.replace(/"/g, '') + '"]["ref:INSEE"];', searchRadius, nbMaxResults).then((data) =>{
 				onFetchAddMarkers(data, allMarkers, null, null);
 			}).catch((err)=>{
                 window.alert("Les données des parkings n'ont pas pu être récupéré.\nERROR:"+err);
@@ -171,7 +175,7 @@ async function getSearchFilters() {
     Get the coordinates using an address provided by the user
 */
 async function getCoordFromAddress(address){
-	url = 'https://nominatim.openstreetmap.org/search?q='+address+'&format=json';
+	const url = 'https://nominatim.openstreetmap.org/search?countrycodes=fr&limit=1&format=json&q=' + encodeURIComponent(address);
 	return fetch(url).then((res) => res.json()).then((out) => {
 		if(out.length == 0){
 			throw new Error("Adresse non trouvée");
@@ -268,6 +272,11 @@ function initMap() {
 
     map.controls[google.maps.ControlPosition.RIGHT_BOTTOM].push(bottomRightDiv);
     map.controls[google.maps.ControlPosition.TOP_CENTER].push(topCenterDiv);
+
+    // Address typed in the header search bar: search it now that the map exists
+    if (window.pendingAddressSearch) {
+        getParkingsNearAddress(window.pendingAddressSearch);
+    }
 }
 
 
@@ -324,22 +333,18 @@ function placeMarkers(allMarkers, data) {
 
             // when the marker is clicked, show the address found in the information window
 			marker.addListener("click", async function(){
-				let promise = [];
-				if(infoWindow.getContent()== ""){
+				// The address is fetched once per parking and kept with it
+				if(parking.addressHtml == undefined){
 					try{
-						promise[0] = getAddressFromPos(parking.pos).then((address) => {
-							parking.address = address;
-							infoWindow.setContent(address.formatted);
-                            _selectedMarkerAddress = address.formatted;
-						});
+						parking.address = await getAddressFromPos(parking.pos);
+						// Name (if known) + address, escaped because they come from external APIs
+						parking.addressHtml = (parking.name ? "<b>" + escapeHtml(parking.name) + "</b><br>" : "") + escapeHtml(parking.address.formatted);
 					} catch(err){
-						console.error("Data could not be fetched or parsed from Opencagedata API");
-						alert("Les données n'ont pas pu être récupérées. Vous avez peut-être fait trop de requêtes en peu de temps ou le service est surchargé. Veuillez réessayer ultérieuremnt.")
+						console.error("Data could not be fetched from the geocoding API", err);
+						parking.addressHtml = (parking.name ? "<b>" + escapeHtml(parking.name) + "</b><br>" : "") + "Adresse inconnue";
 					}
 				}
-				if(promise.length != 0){
-					await Promise.all(promise);
-				}
+				_selectedMarkerAddress = parking.addressHtml;
 
 				openInfoWindow(infoWindow, prevInfoWindow, marker, map);
 				prevInfoWindow = infoWindow;
@@ -652,9 +657,7 @@ function showSteps(directionResult, allMarkers, map) {
     Remove every directions renderer of the map and in the data
 */
 function removeAllDirectionsRenderer(){
-    for (let i = 0; i < _globalDirectionsRenderer.length; i++) {
-        _globalDirectionsRenderer[i].setMap(null);
-        _globalDirectionsRenderer.pop();
-    }
+    // (pop() inside the loop used to skip half of the routes)
+    _globalDirectionsRenderer.forEach((renderer) => renderer.setMap(null));
     _globalDirectionsRenderer = [];
 }

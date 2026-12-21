@@ -1,4 +1,3 @@
-<?php if(session_status() != PHP_SESSION_ACTIVE) {session_start();} ?>
 <footer>
     <div class="container">
         <div class="content_footer">
@@ -6,8 +5,8 @@
                 <div class="logo_area">
                     <img src="./assets/img/logo3.png" alt="">
                     <span class="logo_name">PARK'O TOP</span>
-                    <button class="dark-mode" id="moon"><i class="fa-solid fa-moon"></i></button>
-                    <button class="light-mode hide" id="sun"><i class="fa-solid fa-sun"></i></button>
+                    <button type="button" class="dark-mode" id="moon" aria-label="Mode sombre"><i class="fa-solid fa-moon"></i></button>
+                    <button type="button" class="light-mode hide" id="sun" aria-label="Mode clair"><i class="fa-solid fa-sun"></i></button>
                 </div>
 
                 <div class="desc_area">
@@ -36,7 +35,7 @@
         <div class="footer_bottom">
             <div class="copy_right">
                 <i class="fa-solid fa-copyright"></i>
-                <span>2023 PARK'O TOP</span> 
+                <span><?= date('Y') ?> PARK'O TOP</span> 
             </div>
         </div>
     </div>

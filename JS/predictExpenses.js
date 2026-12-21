@@ -2,26 +2,13 @@ const months=["null","janvier","février","mars","avril","mai","juin","juillet",
 let graph = null;
 let predictPromise = null; // the graph is created only once, even if predict() is called twice
 
-// Change the theme of the graph
+let chartData = null; // { labels, values, knownLength } once computed
 
-
+// Redraw the chart with the colors of the new theme (called by theme.js)
 function switchPredictGraphTheme() {
-	applyPredictTheme();
-}
-
-function applyPredictTheme() {
-	if (graph == null) {
-		return;
+	if (chartData) {
+		drawPrediction();
 	}
-	// Colors come from the theme variables (theme.css)
-	const text = themeColor('--chart-text');
-	const grid = themeColor('--chart-grid');
-	graph.options.plugins.title.color = text;
-	for (const axis of ["x", "y"]) {
-		graph.options.scales[axis].grid.color = grid;
-		graph.options.scales[axis].ticks.color = text;
-	}
-	graph.update();
 }
 
 // Get data about a specific user (profile)
@@ -198,64 +185,97 @@ async function createPrediction() {
 		month++;
 	}
 
-	let yAxis = yAxisKnown.concat(predictionResult);
-	
-	// The color of the predicted curve is set to red
-	const color = (ctx) => ctx.p1.parsed.x >= yAxisKnown.length ? themeColor('--chart-2') : themeColor('--chart-1');
+	const labels = applyFunctionOnDateRange(startKnown, endPredicted, (m, y) => SHORT_MONTHS[m - 1] + (m === 1 || y !== currentDate.getFullYear() ? ' ' + y : ''));
+	chartData = { labels, fullLabels: xAxis, values: yAxisKnown.concat(predictionResult), knownLength: yAxisKnown.length };
+	showPredictionFigures(yAxisKnown, predictionResult);
+	drawPrediction();
+}
 
-	graph = new Chart("expensesPredict", {
-        type: "line",
-        data:{
-            labels:xAxis,
-            datasets: [{
-				borderWidth: 4,
-				pointRadius: 4,
-				pointBackgroundColor: (ctx) => ctx.dataIndex >= yAxisKnown.length ? themeColor('--chart-2') : themeColor('--chart-1'),
-                data: yAxis ,
-				label : 'Montant',
-                fill: false,
+function showPredictionFigures(known, predicted) {
+	const sumOf = (values) => values.reduce((a, b) => a + b, 0);
+	const knownAverage = known.length ? sumOf(known) / known.length : 0;
+	const predictedAverage = predicted.length ? sumOf(predicted) / predicted.length : 0;
+	document.getElementById('statPredicted').textContent = formatEuro(sumOf(predicted));
+	document.getElementById('statKnownAverage').textContent = formatEuro(knownAverage) + ' / mois';
+	let trend = 'Stable';
+	let icon = 'fa-arrow-right';
+	if (predictedAverage > knownAverage * 1.05) {
+		trend = 'En hausse';
+		icon = 'fa-arrow-trend-up';
+	} else if (predictedAverage < knownAverage * 0.95) {
+		trend = 'En baisse';
+		icon = 'fa-arrow-trend-down';
+	}
+	document.getElementById('statTrend').textContent = trend;
+	document.getElementById('statTrendIcon').className = 'fa-solid ' + icon;
+}
+
+/* Shaded "prediction" zone and "Aujourd'hui" line, drawn behind the curve */
+const predictionZone = {
+	id: 'predictionZone',
+	beforeDatasetsDraw(chart) {
+		const { ctx, chartArea, scales } = chart;
+		const known = chartData.knownLength;
+		if (!chartArea || known < 1) {
+			return;
+		}
+		const x = scales.x.getPixelForValue(known - 1);
+		ctx.save();
+		ctx.fillStyle = withAlpha(themeColor('--chart-2'), 0.06);
+		ctx.fillRect(x, chartArea.top, chartArea.right - x, chartArea.bottom - chartArea.top);
+		ctx.strokeStyle = themeColor('--chart-text');
+		ctx.globalAlpha = 0.5;
+		ctx.setLineDash([4, 4]);
+		ctx.beginPath();
+		ctx.moveTo(x, chartArea.top);
+		ctx.lineTo(x, chartArea.bottom);
+		ctx.stroke();
+		ctx.globalAlpha = 1;
+		ctx.fillStyle = themeColor('--chart-text');
+		ctx.font = '600 12px Barlow';
+		ctx.textAlign = 'left';
+		ctx.fillText('Prévision →', x + 8, chartArea.top + 14);
+		ctx.textAlign = 'right';
+		ctx.fillText('Aujourd\'hui', x - 8, chartArea.top + 14);
+		ctx.restore();
+	}
+};
+
+function drawPrediction() {
+	const { labels, fullLabels, values, knownLength } = chartData;
+	const blue = themeColor('--chart-1');
+	const red = themeColor('--chart-2');
+	const isPredicted = (index) => index >= knownLength;
+	if (graph) {
+		graph.destroy();
+	}
+	const options = baseChartOptions(true);
+	options.plugins.tooltip.callbacks.title = (items) => fullLabels[items[0].dataIndex];
+	options.plugins.tooltip.callbacks.label = (item) => ' ' + (isPredicted(item.dataIndex) ? 'Prévu : ' : 'Réel : ') + formatEuro(item.parsed.y);
+	graph = new Chart('expensesPredict', {
+		type: 'line',
+		data: {
+			labels: labels,
+			datasets: [{
+				label: 'Montant',
+				data: values,
+				borderWidth: 3,
 				cubicInterpolationMode: 'monotone',
+				fill: true,
+				backgroundColor: (context) => areaGradient(context, blue),
+				pointRadius: (context) => isPredicted(context.dataIndex) ? 4 : 3,
+				pointHoverRadius: 7,
+				pointBackgroundColor: (context) => isPredicted(context.dataIndex) ? themeColor('--surface') : blue,
+				pointBorderColor: (context) => isPredicted(context.dataIndex) ? red : blue,
+				pointBorderWidth: 2,
 				segment: {
-					borderColor : ctx => color(ctx),
+					borderColor: (context) => isPredicted(context.p1DataIndex) ? red : blue,
+					borderDash: (context) => isPredicted(context.p1DataIndex) ? [7, 6] : undefined,
+					backgroundColor: (context) => isPredicted(context.p1DataIndex) ? withAlpha(red, 0.08) : undefined
 				}
-            }]
-        },
-        options:{
-			maintainAspectRatio: false,
-			responsive: true,
-			plugins: {
-				legend: {
-					display: false,
-				},
-				title: {
-					display: true,
-					color: themeColor("--chart-text"),
-					text: "Prédiction des dépenses mensuelles (€)",
-					font: { family: "Barlow Condensed", size: 18, weight: "700" }
-				},
-			},
-			scales: {
-				y: {
-					display: true,
-					beginAtZero: true,
-					ticks: {
-						color: themeColor("--chart-text")
-					},
-					grid: {
-						color: themeColor("--chart-grid")
-					}
-				},
-				x: {
-					display: true,
-					ticks: { 
-						color: themeColor("--chart-text"),
-					},
-					grid: {
-						color: themeColor("--chart-grid")
-					}
-				}
-			}
-        }
-    });
-	applyPredictTheme();
+			}]
+		},
+		options: options,
+		plugins: [predictionZone]
+	});
 }

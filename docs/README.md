@@ -12,6 +12,9 @@ aliases: [Docs home, Park'O Top docs]
 This is the technical documentation of **Park'O Top**, a PHP web application to find a car park, estimate its free spaces, drive there, and follow your parking expenses.
 It explains what the site does, how it is built, and how to run it.
 
+> [!NOTE]
+> This is the **`google-maps` branch**: the map is Google Maps and car routes come from the Google Routes API (OSRM if it is not enabled). The pages describe the `main` version (Leaflet, CARTO tiles, OSRM) and point out each difference; see the [two versions](01-overview.md#two-versions) and the [Google keys](12-configuration.md#map-and-data).
+
 > [!TIP]
 > **Reading this in Obsidian?** Open the `docs` folder as a vault (*Open folder as vault*), or copy it into your vault with `assets/`, `media/` and `screenshots/`.
 > Every link is a normal relative Markdown link, so the graph view, backlinks and GitHub all work.

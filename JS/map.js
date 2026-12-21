@@ -747,7 +747,7 @@ async function showRoutes() {
 		if (map && routeLines[0]) {
 			const bounds = routeLines[0].getBounds();
 			if (walkLine) bounds.extend(walkLine.getBounds());
-			map.fitBounds(bounds, fitOptions());
+			quietMove(() => map.fitBounds(bounds, fitOptions()));
 		}
 		const route = result.routes[0];
 		const total = route.duration + (walkLeg ? walkLeg.duration : 0);
@@ -902,9 +902,7 @@ function placeParkingMarkers(fit) {
 	if (fit && shown.length > 0) {
 		const points = shown.map((i) => parkings[i].pos);
 		if (searchCenter && searchCenter.lat != null) points.push(searchCenter);
-		programmaticMove = true;
-		map.fitBounds(L.latLngBounds(points), Object.assign({ maxZoom: 17 }, fitOptions()));
-		setTimeout(() => { programmaticMove = false; }, 800);
+		quietMove(() => map.fitBounds(L.latLngBounds(points), Object.assign({ maxZoom: 17 }, fitOptions())));
 	}
 }
 
@@ -925,7 +923,15 @@ function showOnMap(latlng, zoom) {
 		: mobile ? L.point(0, panel.offsetHeight / 2)
 		: L.point(-panel.offsetWidth / 2, 0);
 	const target = map.unproject(map.project(latlng, zoom).add(shift), zoom);
-	map.setView(target, zoom, { animate: true });
+	quietMove(() => map.setView(target, zoom, { animate: true }));
+}
+
+/* Map moves made by the site, not by the user: they don't offer "Rechercher dans cette zone" */
+function quietMove(move) {
+	programmaticMove = true;
+	move();
+	clearTimeout(quietMove.timer);
+	quietMove.timer = setTimeout(() => { programmaticMove = false; }, 800);
 }
 
 function refreshMarkerIcons() {

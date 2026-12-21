@@ -1103,6 +1103,20 @@ input[type="range"] { width: 100%; accent-color: var(--brand); }
 .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: var(--space-5); }
 .chart-box { position: relative; min-height: 300px; }
 .chart-box--tall { min-height: 360px; }
+.chart-section-title { margin: var(--space-7, 2.5rem) 0 var(--space-4); font-size: var(--text-2xl, 1.6rem); }
+.chart-grid--pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 820px) { .chart-grid--pairs { grid-template-columns: minmax(0, 1fr); } }
+.chart-box--donut { display: grid; place-items: center; min-height: 280px; height: 280px; }
+.chart-donut-label {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	text-align: center;
+	pointer-events: none;
+}
+.chart-donut-label strong { font-family: var(--font-display); font-size: 2.2rem; line-height: 1; }
+.chart-donut-label span { font-size: var(--text-sm); color: var(--text-muted); font-weight: 600; }
 
 /* Charts: toolbar with the year, key figures, card header, empty state */
 .chart-toolbar { align-items: center; margin-bottom: var(--space-5); }

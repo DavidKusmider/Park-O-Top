@@ -46,7 +46,7 @@ function send_security_headers(): void {
 		'font-src' => "'self' https://fonts.gstatic.com",
 		'worker-src' => "blob:",
 		'frame-src' => "https://*.google.com",
-		'connect-src' => "'self' https://*.googleapis.com https://*.google.com https://*.gstatic.com data: blob: https://router.project-osrm.org https://nominatim.openstreetmap.org",
+		'connect-src' => "'self' https://*.googleapis.com https://*.google.com https://*.gstatic.com data: blob: https://router.project-osrm.org",
 		'object-src' => "'none'",
 		'base-uri' => "'self'",
 		'form-action' => "'self'",

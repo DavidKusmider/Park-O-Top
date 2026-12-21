@@ -21,6 +21,7 @@ session_write_close(); // no session needed: don't block the user's other reques
 const PARKINGS_TTL = 6 * 3600;       // parkings change rarely
 const ACTIVITY_TTL = 7 * 24 * 3600;  // shops, offices… change even less
 const POPULATION_TTL = 30 * 24 * 3600;
+const ADDRESS_TTL = 7 * 24 * 3600;    // address typed in the search field
 const NOMINATIM_PARKINGS_TTL = 3600; // fallback answer: Overpass is tried again after 1 h
 const USER_AGENT = "ParkOTop/1.0 (parking search web app)";
 const OVERPASS_BUDGET = 20;          // seconds for all Overpass servers together
@@ -391,6 +392,33 @@ switch ($_GET['type'] ?? '') {
 		}
 		$counts = array_map(fn($e) => (int) ($e['tags']['total'] ?? 0), $json['elements']);
 		json_response(['counts' => array_pad(array_slice($counts, 0, count($filters)), count($filters), 0)]);
+
+	// Address typed in the search field -> position (France only). Done here rather than in the browser:
+	// the answers are shared through the cache and the calls are spaced as Nominatim asks.
+	case 'address':
+		// Markup characters are never part of an address
+		$q = trim(preg_replace('/[\x00-\x1f<>"]+/u', ' ', (string) ($_GET['q'] ?? '')) ?? '');
+		if ($q === '' || mb_strlen($q) > 200) {
+			json_response(['notFound' => true]);
+		}
+		$key = 'address:' . mb_strtolower($q);
+		$cached = cache_get($key, ADDRESS_TTL);
+		if ($cached !== null) {
+			json_response($cached);
+		}
+		$wait = throttle('address:' . client_ip(), 60, 600);
+		if ($wait > 0) {
+			json_response(['error' => wait_message($wait, 'Trop de recherches d\'adresse')], 429);
+		}
+		$json = nominatim(['countrycodes' => 'fr', 'limit' => 1, 'q' => $q]);
+		if ($json === null) {
+			json_response(['error' => 'La recherche d\'adresse ne répond pas, réessayez dans quelques instants.'], 503);
+		}
+		$result = isset($json[0]['lat'], $json[0]['lon'])
+			? ['lat' => (float) $json[0]['lat'], 'lng' => (float) $json[0]['lon'], 'label' => (string) ($json[0]['display_name'] ?? $q)]
+			: ['notFound' => true];
+		cache_set($key, $result);
+		json_response($result);
 
 	case 'population':
 		$city = trim((string) ($_GET['city'] ?? ''));

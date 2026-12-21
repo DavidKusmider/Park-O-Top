@@ -380,7 +380,8 @@ function showAvailability(parking, index) {
 			return;
 		}
 		const ratio = free / parking.capacity;
-		slots.textContent = free + ' / ' + parking.capacity;
+		slots.textContent = (parking.approximate ? '≈ ' : '') + free + ' / ' + parking.capacity;
+		slots.title = parking.approximate ? 'Estimation approximative : les données du quartier ne sont pas disponibles pour le moment.' : '';
 		gauge.hidden = false;
 		gauge.classList.toggle('is-mid', ratio < 0.5 && ratio >= 0.2);
 		gauge.classList.toggle('is-low', ratio < 0.2);

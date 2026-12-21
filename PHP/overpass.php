@@ -5,6 +5,10 @@
 	- type=activity   : number of activities around a point (used to estimate the free slots)
 	- type=population : population of a city (Nominatim)
 
+	When every Overpass server is busy, parkings come from Nominatim (the OpenStreetMap search engine,
+	same data, separate servers). A server that just failed is skipped for a while, so a busy
+	server only slows down one search.
+
 	Why on the server:
 	- answers are cached on disk, so a repeated search or estimate is instant
 	  and the busy public Overpass servers get far fewer requests;
@@ -17,7 +21,10 @@ session_write_close(); // no session needed: don't block the user's other reques
 const PARKINGS_TTL = 6 * 3600;       // parkings change rarely
 const ACTIVITY_TTL = 7 * 24 * 3600;  // shops, offices… change even less
 const POPULATION_TTL = 30 * 24 * 3600;
+const NOMINATIM_PARKINGS_TTL = 3600; // fallback answer: Overpass is tried again after 1 h
 const USER_AGENT = "ParkOTop/1.0 (parking search web app)";
+const OVERPASS_BUDGET = 20;          // seconds for all Overpass servers together
+const SERVER_PAUSE = 120;            // seconds a failing server is skipped
 
 /* Public Overpass servers, tried in this order (OVERPASS_SERVERS in .env can replace them) */
 function overpass_servers(): array {
@@ -53,6 +60,21 @@ function cache_set(string $key, array $value): void {
 
 /* ---------- HTTP ---------- */
 
+function http_get(string $url, int $timeout) {
+	$curl = curl_init($url);
+	curl_setopt_array($curl, [
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_TIMEOUT => $timeout,
+		CURLOPT_CONNECTTIMEOUT => 4,
+		CURLOPT_USERAGENT => USER_AGENT,
+		CURLOPT_HTTPHEADER => ['Accept: application/json', 'Accept-Language: fr'],
+	]);
+	$body = curl_exec($curl);
+	$status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+	curl_close($curl);
+	return $status === 200 && $body ? json_decode($body, true) : null;
+}
+
 function http_post(string $url, array $fields, int $timeout): array {
 	$curl = curl_init($url);
 	curl_setopt_array($curl, [
@@ -76,12 +98,22 @@ function http_post(string $url, array $fields, int $timeout): array {
 	Busy servers (429/502/503/504) are retried once; an answer that isn't JSON moves on to the next server.
 */
 function overpass(string $query): ?array {
-	$data = '[out:json][timeout:20];' . $query;
+	$data = '[out:json][timeout:15];' . $query;
 	$errors = [];
-	foreach (overpass_servers() as $i => $server) {
+	$start = microtime(true);
+	foreach (overpass_servers() as $server) {
 		$host = parse_url($server, PHP_URL_HOST) ?: $server;
+		$pauseKey = 'down:' . $server;
+		if (cache_get($pauseKey, SERVER_PAUSE) !== null) {
+			$errors[] = "$host: skipped (failed recently)";
+			continue;
+		}
 		for ($attempt = 0; $attempt < 2; $attempt++) {
-			[$status, $body, $error] = http_post($server, ['data' => $data], 22);
+			$left = (int) floor(OVERPASS_BUDGET - (microtime(true) - $start));
+			if ($left < 3) {
+				break 2; // no time left: the caller uses its fallback
+			}
+			[$status, $body, $error] = http_post($server, ['data' => $data], min(16, $left));
 			if ($status === 200) {
 				$json = json_decode($body, true);
 				if (isset($json['elements']) && is_array($json['elements'])) {
@@ -91,25 +123,136 @@ function overpass(string $query): ?array {
 				break;
 			}
 			$errors[] = "$host: " . ($status ?: $error);
-			if (!in_array($status, [429, 502, 503, 504], true) || $attempt === 1) {
-				break;
+			if ($status !== 429 || $attempt === 1) {
+				break; // only "too many requests" is worth a second try on the same server
 			}
-			usleep($i === 0 ? 1000000 : 500000); // busy: wait a little, then retry once
+			usleep(1000000);
 		}
+		cache_set($pauseKey, ['until' => time() + SERVER_PAUSE]);
 	}
 	error_log('Overpass failed: ' . implode(' | ', $errors));
 	return null;
 }
 
-/* Answer from the cache, else from Overpass (then cached), else from an old cache entry */
-function cached_overpass(string $query, int $ttl): array {
+/* ---------- Nominatim (fallback for the parkings) ---------- */
+
+function nominatim_url(array $params): string {
+	return rtrim(env('NOMINATIM_URL', 'https://nominatim.openstreetmap.org'), '/') . '/search?' . http_build_query($params);
+}
+
+/* Nominatim allows 1 request per second: wait for our turn (shared by all PHP processes) */
+function nominatim_wait(): void {
+	$lock = fopen(cache_file('nominatim-lock'), 'c+');
+	if ($lock === false) {
+		return;
+	}
+	flock($lock, LOCK_EX);
+	$last = (float) stream_get_contents($lock);
+	$wait = $last + 1.05 - microtime(true);
+	if ($wait > 0) {
+		usleep((int) ($wait * 1000000));
+	}
+	ftruncate($lock, 0);
+	rewind($lock);
+	fwrite($lock, (string) microtime(true));
+	flock($lock, LOCK_UN);
+	fclose($lock);
+}
+
+function nominatim(array $params): ?array {
+	nominatim_wait();
+	$json = http_get(nominatim_url($params + ['format' => 'jsonv2']), 10);
+	return is_array($json) ? $json : null;
+}
+
+/*
+	Parkings in a box [south, west, north, east], in the same shape as an Overpass answer.
+	Nominatim gives at most 50 places, sorted by importance.
+*/
+function nominatim_parkings(array $box): ?array {
+	[$south, $west, $north, $east] = $box;
+	$places = nominatim([
+		'amenity' => 'parking', 'extratags' => 1, 'limit' => 50, 'bounded' => 1,
+		'viewbox' => "$west,$north,$east,$south",
+	]);
+	if ($places === null) {
+		return null;
+	}
+	$elements = [];
+	foreach ($places as $place) {
+		if (($place['category'] ?? '') !== 'amenity' || ($place['type'] ?? '') !== 'parking') {
+			continue;
+		}
+		$tags = is_array($place['extratags'] ?? null) ? $place['extratags'] : [];
+		if (preg_match('/^(private|no)$/', $tags['access'] ?? '')) {
+			continue;
+		}
+		$tags['amenity'] = 'parking';
+		if (($place['name'] ?? '') !== '') {
+			$tags['name'] = $place['name'];
+		}
+		$element = ['type' => $place['osm_type'] ?? 'node', 'id' => (int) ($place['osm_id'] ?? 0), 'tags' => $tags];
+		if ($element['type'] === 'node') {
+			if (!isset($tags['capacity'])) {
+				continue; // same rule as the Overpass query: a point without capacity can't be estimated
+			}
+			$element['lat'] = (float) $place['lat'];
+			$element['lon'] = (float) $place['lon'];
+		} else {
+			$bb = array_map('floatval', $place['boundingbox'] ?? [0, 0, 0, 0]);
+			$element['bounds'] = ['minlat' => $bb[0], 'maxlat' => $bb[1], 'minlon' => $bb[2], 'maxlon' => $bb[3]];
+		}
+		$elements[] = $element;
+	}
+	return ['elements' => $elements, 'source' => 'nominatim'];
+}
+
+/* Box around a point, $radius in meters */
+function box_around(float $lat, float $lng, int $radius): array {
+	$dLat = $radius / 111320;
+	$dLng = $radius / (111320 * max(0.1, cos(deg2rad($lat))));
+	return [$lat - $dLat, $lng - $dLng, $lat + $dLat, $lng + $dLng];
+}
+
+/* Box of a French town, from its name */
+function town_box(string $name): ?array {
+	$key = 'townbox:' . mb_strtolower($name);
+	$cached = cache_get($key, POPULATION_TTL);
+	if ($cached !== null) {
+		return $cached;
+	}
+	$places = nominatim(['city' => $name, 'countrycodes' => 'fr', 'limit' => 1]);
+	if (empty($places[0]['boundingbox'])) {
+		return null;
+	}
+	$bb = array_map('floatval', $places[0]['boundingbox']);
+	$box = [$bb[0], $bb[2], $bb[1], $bb[3]];
+	cache_set($key, $box);
+	return $box;
+}
+
+/*
+	Answer from the cache, else from Overpass (then cached), else from $fallback (cached 1 h),
+	else from an old cache entry.
+*/
+function cached_overpass(string $query, int $ttl, ?callable $fallback = null): array {
 	$cached = cache_get($query, $ttl);
 	if ($cached !== null) {
 		return $cached;
 	}
+	$fallbackKey = 'fallback:' . $query;
+	$recent = $fallback ? cache_get($fallbackKey, NOMINATIM_PARKINGS_TTL) : null;
+	if ($recent !== null) {
+		return $recent;
+	}
 	$json = overpass($query);
 	if ($json !== null) {
 		cache_set($query, $json);
+		return $json;
+	}
+	$json = $fallback ? $fallback() : null;
+	if ($json !== null) {
+		cache_set($fallbackKey, $json);
 		return $json;
 	}
 	$old = cache_get($query, null);
@@ -149,6 +292,10 @@ switch ($_GET['type'] ?? '') {
 			// ["ref:INSEE"] keeps only French administrative areas (there are other "Paris" in the world)
 			$prefix = 'area[name="' . $area . '"]["ref:INSEE"]->.searchArea;';
 			$where = '(area.searchArea)';
+			$fallback = function () use ($area) {
+				$box = town_box($area);
+				return $box ? nominatim_parkings($box) : null;
+			};
 		} else {
 			// Rounded position (about 10 m): nearby searches share the same cache entry
 			$lat = round(float_param('lat', -90, 90), 4);
@@ -156,10 +303,11 @@ switch ($_GET['type'] ?? '') {
 			$radius = int_param('radius', 100, 10000, 1000);
 			$prefix = '';
 			$where = "(around:$radius,$lat,$lng)";
+			$fallback = fn() => nominatim_parkings(box_around($lat, $lng, $radius));
 		}
 		// More results than needed: some are dropped by the browser, then the nearest ones are kept
 		$query = $prefix . "(way$filter$where;relation$filter$where;node$filter" . "[capacity]$where;);out tags bb " . ($max * 3) . ';';
-		json_response(cached_overpass($query, PARKINGS_TTL));
+		json_response(cached_overpass($query, PARKINGS_TTL, $fallback));
 
 	case 'activity':
 		// Rounded position (about 100 m): the activities in a 500 m circle barely change
@@ -181,7 +329,15 @@ switch ($_GET['type'] ?? '') {
 		];
 		$around = "(around:500,$lat,$lng)";
 		$query = implode('', array_map(fn($f) => "nwr$f$around;out count;", $filters));
-		$json = cached_overpass($query, ACTIVITY_TTL);
+		$cached = cache_get($query, ACTIVITY_TTL);
+		$json = $cached ?? overpass($query);
+		if ($json === null) {
+			// Optional data: the browser then makes a rougher estimate
+			json_response(['counts' => null]);
+		}
+		if ($cached === null) {
+			cache_set($query, $json);
+		}
 		$counts = array_map(fn($e) => (int) ($e['tags']['total'] ?? 0), $json['elements']);
 		json_response(['counts' => array_pad(array_slice($counts, 0, count($filters)), count($filters), 0)]);
 
@@ -195,15 +351,8 @@ switch ($_GET['type'] ?? '') {
 		if ($cached !== null) {
 			json_response($cached);
 		}
-		$url = rtrim(env('NOMINATIM_URL', 'https://nominatim.openstreetmap.org'), '/') . '/search?' . http_build_query([
-			'countrycodes' => 'fr', 'format' => 'json', 'extratags' => 1, 'limit' => 1, 'city' => $city,
-		]);
-		$curl = curl_init($url);
-		curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_USERAGENT => USER_AGENT]);
-		$body = curl_exec($curl);
-		curl_close($curl);
-		$json = $body ? json_decode($body, true) : null;
-		if (!is_array($json)) {
+		$json = nominatim(['countrycodes' => 'fr', 'extratags' => 1, 'limit' => 1, 'city' => $city]);
+		if ($json === null) {
 			json_response(['population' => 0]); // optional data: not cached, tried again next time
 		}
 		$result = ['population' => (int) ($json[0]['extratags']['population'] ?? 0)];

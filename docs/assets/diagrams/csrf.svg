@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 266" width="1000" height="266" role="img" aria-label="CSRF: a form from the site carries the session token and is accepted; a forged form from another site has none and is refused">
+<defs><style>
+.t{font:700 16px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#f2f4f8}
+.s{font:500 13px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#9aa3b2}
+.m{font:600 13px ui-monospace,Consolas,monospace;fill:#4c8dff}
+.lbl{font:700 12px ui-monospace,Consolas,monospace;fill:#ff3b3b;letter-spacing:2px}
+.box{fill:#262c38;stroke:#fff;stroke-opacity:.12}
+.wire{fill:none;stroke:#fff;stroke-opacity:.18;stroke-width:2;stroke-dasharray:5 7}
+.flow{fill:none;stroke-width:2.5;stroke-dasharray:6 8;animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-14}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+.good{animation:good 6s infinite}@keyframes good{0%{transform:translateX(0);opacity:0}5%{opacity:1}40%,100%{transform:translateX(420px);opacity:1}}
+.bad{animation:bad 6s infinite}@keyframes bad{0%,40%{transform:translateX(0);opacity:0}45%{opacity:1}80%,100%{transform:translateX(420px);opacity:1}}
+.ok{opacity:0;animation:ok 6s infinite}@keyframes ok{0%,38%{opacity:0}42%,95%{opacity:1}100%{opacity:0}}
+.no{opacity:0;animation:no 6s infinite}@keyframes no{0%,78%{opacity:0}82%,95%{opacity:1}100%{opacity:0}}</style></defs>
+<rect width="1000" height="266" rx="18" fill="#1c2129"/>
+<text x="30" y="38" class="lbl">CSRF TOKEN · ONE PER SESSION</text>
+<rect class="box" x="30" y="70" width="200" height="60" rx="12" style="stroke:#2ecc71;stroke-opacity:1;stroke-width:2"/><text class="t" x="130.0" y="99.0" text-anchor="middle">Park’O Top page</text><text class="s" x="130.0" y="116.0" text-anchor="middle">form + csrf_token</text><rect class="box" x="30" y="160" width="200" height="60" rx="12" style="stroke:#ff3b3b;stroke-opacity:1;stroke-width:2"/><text class="t" x="130.0" y="189.0" text-anchor="middle">Other website</text><text class="s" x="130.0" y="206.0" text-anchor="middle">forged form, no token</text><path class="wire" d="M240 100 H680 M240 190 H680"/><rect class="box" x="690" y="100" width="150" height="90" rx="12" style="stroke:#ffb020;stroke-opacity:1;stroke-width:2"/><text class="t" x="765.0" y="144.0" text-anchor="middle">hash_equals</text><text class="s" x="765.0" y="161.0" text-anchor="middle">session token</text><g class="good"><rect x="240" y="88" width="64" height="24" rx="6" fill="#2ecc71"/><text class="m" x="272" y="105" text-anchor="middle" style="fill:#0d2416">a3f9…</text></g><g class="bad"><rect x="240" y="178" width="64" height="24" rx="6" fill="#ff3b3b"/><text class="m" x="272" y="195" text-anchor="middle" style="fill:#fff">∅</text></g><g class="ok"><text class="t" x="860" y="122" style="fill:#2ecc71">✓ 200 saved</text></g><g class="no"><text class="t" x="860" y="180" style="fill:#ff3b3b">✗ 403 refused</text></g><text class="s" x="30" y="246">Forms send it in a hidden field; fetch() sends it as X-CSRF-Token (JS/security.js).</text>
+</svg>

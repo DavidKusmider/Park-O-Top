@@ -33,7 +33,11 @@ if (!$old && is_logged_in()) {
 			<div class="card">
 				<h2>Demande de contact</h2>
 				<p>Un problème ? Une question ? Une suggestion ? Ou juste envie de nous envoyer un message ? N'hésitez pas à utiliser ce formulaire pour prendre contact avec l'équipe Park'O Top !</p>
-				<p class="muted"><i class="fa-solid fa-clock" aria-hidden="true"></i> Réponse sous 48 h ouvrées.</p>
+				<ul class="contact-points">
+					<li><i class="fa-solid fa-clock" aria-hidden="true"></i> Réponse sous 48 h ouvrées</li>
+					<li><i class="fa-solid fa-bug" aria-hidden="true"></i> Un bug ? Dites-nous sur quelle page et ce que vous faisiez</li>
+					<li><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Vos données ne servent qu'à vous répondre</li>
+				</ul>
 			</div>
 
 			<div class="card">

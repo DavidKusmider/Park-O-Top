@@ -22,6 +22,13 @@ $pageTitle = 'Profil';
 
         <main id="main" class="container page">
             <div class="card">
+                <div class="profile-head">
+                    <img src="./assets/img/user_picture.jpg" alt="">
+                    <div>
+                        <h2><?= e($_SESSION['VAR_profil']['firstName'] . ' ' . $_SESSION['VAR_profil']['lastName']) ?></h2>
+                        <p class="muted">Membre Park'O Top</p>
+                    </div>
+                </div>
                 <dl class="profile-list">
                     <div><dt>Nom</dt><dd id="lastNameProfile"><?= e($_SESSION['VAR_profil']['lastName']) ?></dd></div>
                     <div><dt>Prénom</dt><dd id="firstNameProfile"><?= e($_SESSION['VAR_profil']['firstName']) ?></dd></div>

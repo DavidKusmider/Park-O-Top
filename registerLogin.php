@@ -49,8 +49,12 @@ $showRegister = ($_GET['form'] ?? '') === 'Register';
                         </div>
                         <div class="field">
                             <label for="registerPasswd">Mot de passe</label>
-                            <input type="password" name="passwd" id="registerPasswd" minlength="8" autocomplete="new-password" aria-describedby="passwdHint" required>
-                            <span class="field__hint" id="passwdHint">8 caractères minimum.</span>
+                            <div class="affix">
+                                <input type="password" name="passwd" id="registerPasswd" minlength="8" autocomplete="new-password" aria-describedby="passwdHint" required>
+                                <button type="button" class="affix__end" data-show-password="registerPasswd" aria-label="Afficher le mot de passe"><i class="fa-solid fa-eye"></i></button>
+                            </div>
+                            <div class="strength" id="passwdStrength" data-level="0" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                            <span class="field__hint" id="passwdHint">8 caractères minimum. Mélangez lettres, chiffres et symboles.</span>
                         </div>
                         <label class="checkbox"><input type="checkbox" name="valid_conditions" required> <span>J'accepte les <a href="personalData.php" target="_blank">conditions d'utilisation</a></span></label>
                         <button type="submit" class="btn btn--solid btn--block" style="--clr: var(--clr-red)">S'inscrire</button>
@@ -68,7 +72,10 @@ $showRegister = ($_GET['form'] ?? '') === 'Register';
                         </div>
                         <div class="field">
                             <label for="loginPasswd">Mot de passe</label>
-                            <input type="password" name="passwd" id="loginPasswd" autocomplete="current-password" required>
+                            <div class="affix">
+                                <input type="password" name="passwd" id="loginPasswd" autocomplete="current-password" required>
+                                <button type="button" class="affix__end" data-show-password="loginPasswd" aria-label="Afficher le mot de passe"><i class="fa-solid fa-eye"></i></button>
+                            </div>
                         </div>
                         <button type="submit" class="btn btn--solid btn--block" style="--clr: var(--clr-red)">Se connecter</button>
                         <p class="auth__switch">Pas encore de compte ? <button type="button" data-auth="signup">Créer un compte</button></p>
@@ -96,6 +103,29 @@ $showRegister = ($_GET['form'] ?? '') === 'Register';
 
         <script>
             const authContainer = document.getElementById("container");
+            // Show / hide a password
+            document.querySelectorAll("[data-show-password]").forEach((button) => {
+                button.addEventListener("click", () => {
+                    const input = document.getElementById(button.dataset.showPassword);
+                    const show = input.type === "password";
+                    input.type = show ? "text" : "password";
+                    button.setAttribute("aria-label", show ? "Masquer le mot de passe" : "Afficher le mot de passe");
+                    button.innerHTML = show ? '<i class="fa-solid fa-eye-slash"></i>' : '<i class="fa-solid fa-eye"></i>';
+                });
+            });
+
+            // Password strength (indication only: the server only requires 8 characters)
+            const passwd = document.getElementById("registerPasswd");
+            passwd.addEventListener("input", () => {
+                const v = passwd.value;
+                let level = 0;
+                if (v.length >= 8) level++;
+                if (v.length >= 12) level++;
+                if (/[a-z]/.test(v) && /[A-Z]/.test(v)) level++;
+                if (/[0-9]/.test(v) && /[^A-Za-z0-9]/.test(v)) level++;
+                document.getElementById("passwdStrength").dataset.level = v.length === 0 ? 0 : Math.max(1, level);
+            });
+
             const showSignUp = () => authContainer.classList.add("right-panel-active");
             const showSignIn = () => authContainer.classList.remove("right-panel-active");
             document.getElementById("signUp").addEventListener('click', showSignUp);

@@ -22,13 +22,26 @@ $pageTitle = 'Historique détaillé';
 	</section>
 
 	<main id="main" class="container page">
-		<div class="toolbar" role="group" aria-label="Affichage">
-			<button type="button" class="btn" style="--clr: var(--clr-blue)" onclick="createFullTable();"><i class="fa-solid fa-list" aria-hidden="true"></i> <span id="fullList">Liste complète</span></button>
-			<button type="button" class="btn" style="--clr: var(--clr-green)" onclick="createTableByParking();"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Liste par parking</button>
-			<a href="history.php" class="btn" style="--clr: var(--clr-neutral)"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Retour</a>
+		<div class="toolbar">
+			<div class="segmented" role="group" aria-label="Affichage">
+				<button type="button" id="viewFull" aria-pressed="true" onclick="createFullTable();"><i class="fa-solid fa-list" aria-hidden="true"></i> <span id="fullList">Liste complète</span></button>
+				<button type="button" id="viewByParking" aria-pressed="false" onclick="createTableByParking();"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Liste par parking</button>
+			</div>
+			<div class="search-input toolbar__grow">
+				<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+				<label for="tableFilter" class="visually-hidden">Filtrer les visites</label>
+				<input class="input" id="tableFilter" type="search" placeholder="Filtrer : ville, rue, parking…" oninput="filterTable()">
+			</div>
+			<span class="muted" id="tableCount" aria-live="polite"></span>
 		</div>
 		<div class="table-wrap">
 			<table class="table" id="tableFullHistory"></table>
+			<div class="empty-state" id="tableEmpty" hidden>
+				<i class="fa-solid fa-square-parking" aria-hidden="true"></i>
+				<strong>Aucune visite pour le moment</strong>
+				<p>Choisissez un parking sur la carte, puis « Ajouter à mon historique ».</p>
+				<a class="btn btn--sm" style="--clr: var(--clr-red)" href="index.php"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Ouvrir la carte</a>
+			</div>
 		</div>
 	</main>
 

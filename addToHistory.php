@@ -36,7 +36,11 @@ function prefill(?string $value): string {
 				<form id="addToHistoryForm" novalidate onsubmit="addToHistory(); return false;">
 					<div class="field" style="max-width: 280px;">
 						<label for="expenses">Argent dépensé (€)</label>
-						<input required id="expenses" type="number" name="expenses" value="0" min="0" max="999.99" step="0.01" inputmode="decimal">
+						<div class="affix">
+							<input required id="expenses" type="number" name="expenses" value="0" min="0" max="999.99" step="0.01" inputmode="decimal">
+							<span class="affix__end" aria-hidden="true">€</span>
+						</div>
+						<span class="field__hint">La visite est datée d'aujourd'hui.</span>
 					</div>
 
 					<h2 class="card__title"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Parking</h2>

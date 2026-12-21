@@ -1,609 +1,664 @@
-// Maximal number of routes you want to process
-const NUMBER_ROUTES = 2;
-
-let map, buttonPos, buttonSearchParam;
-
-// Initialization of the map in the window
-window.initMap = initMap;
-
-// Global variable for easier access through the application
-let prevInfoWindow = null;
-let _globalAllMarkers = [];
-let _globalUserMarker = null;
-let _selectedMarker = undefined;
-let _selectedMarkerInfoWindow = undefined;
-let _selectedMarkerAddress = "undefined";
-let _globalDirectionsService = undefined;
-let _globalDirectionsRenderer = [];
-let _globalSelectedRoute = undefined;
-let _globalDirectionsResult = undefined;
-
-// Default value for the search with the API
-let userLocation = {lat:null,lng:null};
-let searchRadius = 1;
-let nbMaxResults = 50;
-
-
 /*
-    Function that the position of user's marker
+	Home page: the map, the parking search and the side panel (results list and parking details).
+	The search and the list also work without the Google map (no key): only the markers and
+	the routes need it.
 */
+
+// Colors of the 2 routes proposed (also used in the panel)
+const ROUTE_COLORS = ['#1f6feb', '#e10a0a'];
+
 const GEOLOCATION_OPTIONS = {
 	enableHighAccuracy: false, // the network position is enough to find a parking, and much faster than GPS
 	timeout: 10000,            // without a timeout the browser can wait forever
 	maximumAge: 60000          // reuse a position less than one minute old
 };
 
-async function refreshUserLocation(){
+let map = null;
+let directionsService = null;
+let userLocation = { lat: null, lng: null };
+let userMarker = null;
+let addressMarker = null;
+
+let parkings = [];       // last search results
+let markers = [];        // one marker per parking (same index)
+let selectedIndex = -1;  // parking shown in the details
+let searchCenter = null; // point of the last search
+let routeRenderers = [];
+let routeResult = null;
+
+// Search parameters (filters)
+let searchRadius = 1;
+let nbMaxResults = 10;
+
+window.initMap = initMap;
+
+/* ===================== Messages ===================== */
+
+/*
+	Show a message over the map. type: "loading", "error", "info" (or true for an error);
+	an empty text hides it. Info messages hide by themselves.
+*/
+let messageTimer = null;
+function setSearchMessage(text, type = 'info') {
+	const box = document.getElementById('searchMsgBox');
+	if (!box) {
+		return;
+	}
+	if (type === true) type = 'error';
+	if (type === false) type = 'info';
+	clearTimeout(messageTimer);
+	box.textContent = text;
+	box.classList.toggle('is-error', type === 'error');
+	box.classList.toggle('is-loading', type === 'loading');
+	box.hidden = (text === '');
+	if (text !== '' && type !== 'loading') {
+		messageTimer = setTimeout(() => { box.hidden = true; }, type === 'error' ? 7000 : 3500);
+	}
+}
+
+/* ===================== Formatting ===================== */
+
+function formatDistance(meters) {
+	if (meters == null || meters < 0 || !Number.isFinite(meters)) return '';
+	return meters < 1000 ? Math.round(meters / 10) * 10 + ' m' : (meters / 1000).toFixed(1).replace('.', ',') + ' km';
+}
+
+function formatOpeningHours(text) {
+	if (!text || text === 'non spécifié') return 'Non renseignés';
+	if (text === '24/7') return '24 h/24, 7 j/7';
+	return text;
+}
+
+function parkingName(parking) {
+	return parking.name ? parking.name : 'Parking sans nom';
+}
+
+/* Badges: price and payment methods (from OpenStreetMap, can be unknown) */
+function paymentBadges(parking, short = false) {
+	const badges = [];
+	if (parking.fee == 0) badges.push(['badge--green', 'fa-circle-check', 'Gratuit']);
+	else if (parking.fee == 1) badges.push(['badge--amber', 'fa-euro-sign', 'Payant']);
+	else if (!short) badges.push(['', 'fa-circle-question', 'Tarif inconnu']);
+	if (!short && parking.fee != 0) {
+		const methods = [['card', 'fa-credit-card', 'Carte'], ['cash', 'fa-coins', 'Espèces']];
+		for (const [key, icon, label] of methods) {
+			const value = parking.paymentMethod ? parking.paymentMethod[key] : -1;
+			if (value == 1) badges.push(['badge--blue', icon, label + ' acceptée' + (key === 'cash' ? 's' : '')]);
+			else if (value == 0) badges.push(['badge--red', icon, label + ' refusée' + (key === 'cash' ? 's' : '')]);
+		}
+	}
+	return badges.map(([cls, icon, label]) => '<span class="badge ' + cls + '"><i class="fa-solid ' + icon + '" aria-hidden="true"></i>' + escapeHtml(label) + '</span>').join('');
+}
+
+/* ===================== Position ===================== */
+
+async function refreshUserLocation() {
 	if (!navigator.geolocation) {
-		setSearchMessage("La géolocalisation n'est pas disponible dans ce navigateur", true);
+		setSearchMessage("La géolocalisation n'est pas disponible dans ce navigateur", 'error');
 		return;
 	}
 	try {
 		const pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, GEOLOCATION_OPTIONS));
 		userLocation.lat = pos.coords.latitude;
 		userLocation.lng = pos.coords.longitude;
+		placeUserMarker();
 	} catch (error) {
 		console.error(error);
-		const reasons = {1: "vous avez refusé l'accès à votre position", 2: "position introuvable", 3: "délai dépassé"};
-		setSearchMessage("Position indisponible : " + (reasons[error.code] || error.message), true);
+		const reasons = { 1: "vous avez refusé l'accès à votre position", 2: 'position introuvable', 3: 'délai dépassé' };
+		setSearchMessage('Position indisponible : ' + (reasons[error.code] || error.message), 'error');
 	}
 }
 
-/*
-	Show a message above the map (search progress or error); an empty text hides it
-*/
-function setSearchMessage(text, isError = false){
-	const msgBox = document.getElementById('searchMsgBox');
-	if (!msgBox) {
-		return;
-	}
-	msgBox.textContent = text;
-	msgBox.classList.toggle('is-error', isError);
-	msgBox.hidden = (text === "");
+function hasUserLocation() {
+	return userLocation.lat != null && userLocation.lng != null;
 }
 
-/*
-    Delete old markers (parkings and address searched), create the new ones and recenter the map around one of them
-*/
-function onFetchAddMarkers(data, allMarkers, coordAddress, address){
-	removeAllMarkers(_globalAllMarkers);
-	_globalAllMarkers = [];
-	if(data.length == 0){
-		setSearchMessage("Aucun parking public trouvé dans cette zone. Essayez une distance plus grande dans les filtres.", true);
-		return;
-	}
-	setSearchMessage(data.length + (data.length > 1 ? " parkings trouvés" : " parking trouvé"));
-	setTimeout(() => setSearchMessage(""), 4000);
-
-	if(coordAddress != null && address != null){
-		allMarkers.push(placeMarkerAddress(coordAddress, address));
-	}
-	placeMarkers(allMarkers, data);
-
-	// Show every parking found on the screen
-	const bounds = new google.maps.LatLngBounds();
-	data.forEach((parking) => bounds.extend(parking.pos));
-	if (coordAddress != null) {
-		bounds.extend(coordAddress);
-	}
-	map.fitBounds(bounds, 60);
-	if (map.getZoom() > 17) {
-		map.setZoom(17);
-	}
-}
+/* ===================== Searches ===================== */
 
 /*
-    Run a parking search and show the result (or the error) on the map
+	Run a parking search and show the results
 */
-async function runParkingSearch(searchPos, areaParams, coordAddress, address){
+async function runParkingSearch(center, areaParams) {
+	searchCenter = center;
+	setSearchMessage('Recherche des parkings…', 'loading');
 	try {
-		const data = await getParkingsData(searchPos, userLocation, areaParams, searchRadius, nbMaxResults);
-		onFetchAddMarkers(data, [], coordAddress, address);
-	} catch(err) {
+		const data = await getParkingsData(center, userLocation, areaParams, searchRadius, nbMaxResults);
+		showResults(data);
+	} catch (err) {
 		console.error(err);
-		setSearchMessage("Les parkings n'ont pas pu être récupérés (" + err.message + "). Le service OpenStreetMap est peut-être surchargé, réessayez dans un instant.", true);
+		setSearchMessage('Les parkings n\'ont pas pu être récupérés (' + err.message + '). Le service OpenStreetMap est peut-être surchargé : réessayez dans un instant.', 'error');
 	}
 }
 
 /*
-    Research parkings near the user's location
+	Parkings around the user's position
 */
-async function searchNearUser(){
-	setSearchMessage("Récupération de votre position...");
+async function searchNearUser() {
+	setSearchMessage('Récupération de votre position…', 'loading');
 	await refreshUserLocation();
-	if(userLocation.lat == null || userLocation.lng == null){
-		return; // the reason is already shown by refreshUserLocation()
+	if (!hasUserLocation()) {
+		return; // the reason is already shown
 	}
-	_globalUserMarker = placeUserMarker();
-	await runParkingSearch(userLocation, "", null, null);
+	removeAddressMarker();
+	await runParkingSearch({ lat: userLocation.lat, lng: userLocation.lng }, '');
 }
 
 /*
-    Research parkings using the user's filters
+	Apply the filters (radius, maximum, area) and search again
 */
 async function getSearchFilters() {
-	const selectElement = document.getElementById("selectSearchParams");
-	const areaName = selectElement.value;
-	const newNbMaxResults = Number(document.getElementById("nbMaxSlider").value);
-	const newSearchRadius = Number(document.getElementById("distanceSlider").value);
-
-	if(Number.isFinite(newNbMaxResults) && newNbMaxResults >= 1){
-		nbMaxResults = newNbMaxResults;
-	}
-	if(Number.isFinite(newSearchRadius) && newSearchRadius >= 0.5){
-		searchRadius = newSearchRadius;
-	}
-
-	if(areaName == "null" || areaName == ""){
-		// No area selected: apply the new radius and maximum around the user
-		await searchNearUser();
+	readFilters();
+	const areaName = document.getElementById('selectSearchParams').value;
+	if (areaName === 'null' || areaName === '') {
+		// No area: search again around the last point (or around the user)
+		if (searchCenter && !hasUserLocationAt(searchCenter)) {
+			await runParkingSearch(searchCenter, '');
+		} else {
+			await searchNearUser();
+		}
 		return;
 	}
-
 	// The user's position is only used for the distances: don't wait for it
-	refreshUserLocation().then(() => { _globalUserMarker = placeUserMarker(); });
-	setSearchMessage("Recherche des parkings de « " + areaName + " »...");
+	refreshUserLocation();
+	removeAddressMarker();
 	// ["ref:INSEE"] keeps only French administrative areas (there are other "Paris" in the world)
-	await runParkingSearch(userLocation, 'area[name="' + areaName.replace(/"/g, '') + '"]["ref:INSEE"];', null, null);
+	await runParkingSearch({ lat: null, lng: null }, 'area[name="' + areaName.replace(/"/g, '') + '"]["ref:INSEE"];');
 }
 
+function hasUserLocationAt(pos) {
+	return hasUserLocation() && pos.lat === userLocation.lat && pos.lng === userLocation.lng;
+}
+
+function readFilters() {
+	const max = Number(document.getElementById('nbMaxSlider').value);
+	const radius = Number(document.getElementById('distanceSlider').value);
+	if (Number.isFinite(max) && max >= 1) nbMaxResults = max;
+	if (Number.isFinite(radius) && radius >= 0.5) searchRadius = radius;
+}
 
 /*
-    Get the coordinates using an address provided by the user
+	Coordinates of an address (OpenStreetMap Nominatim, France only)
 */
-async function getCoordFromAddress(address){
+async function getCoordFromAddress(address) {
 	const url = 'https://nominatim.openstreetmap.org/search?countrycodes=fr&limit=1&format=json&q=' + encodeURIComponent(address);
 	const response = await fetch(url);
 	const out = await response.json();
-	if(out.length == 0){
-		throw new Error("Adresse non trouvée");
+	if (out.length == 0) {
+		throw new Error('Adresse non trouvée');
 	}
-	return {lat: parseFloat(out[0].lat), lng: parseFloat(out[0].lon)};
+	return { lat: parseFloat(out[0].lat), lng: parseFloat(out[0].lon), label: out[0].display_name };
 }
 
-
 /*
-    Research parkings around the coordinates of the address provided by the user
+	Parkings around an address typed by the user
 */
-async function getParkingsNearAddress(address){
-	if(address == ""){
+async function getParkingsNearAddress(address) {
+	address = (address || '').trim();
+	if (address === '') {
 		return;
 	}
+	const input = document.getElementById('search-address-text');
+	if (input) input.classList.remove('is-invalid');
+	readFilters();
 	// The user's position is only used for the distances and the routes: don't wait for it
-	refreshUserLocation().then(() => { _globalUserMarker = placeUserMarker(); });
+	refreshUserLocation().then(() => { if (parkings.length) renderResults(); });
 
-	setSearchMessage("Recherche de l'adresse...");
+	setSearchMessage('Recherche de l\'adresse…', 'loading');
 	let coord;
 	try {
 		coord = await getCoordFromAddress(address);
-	} catch(err) {
-		setSearchMessage("Adresse introuvable en France : « " + address + " »", true);
-		document.getElementById("search-address-text").classList.add("is-invalid");
+	} catch (err) {
+		setSearchMessage('Adresse introuvable en France : « ' + address + ' »', 'error');
+		if (input) input.classList.add('is-invalid');
 		return;
 	}
-	await runParkingSearch(coord, "", coord, address);
+	placeAddressMarker(coord, address);
+	await runParkingSearch({ lat: coord.lat, lng: coord.lng }, '');
+}
+
+/* Search form of the panel */
+function searchAddressFromPanel() {
+	getParkingsNearAddress(document.getElementById('search-address-text').value);
+}
+
+/* ===================== Results ===================== */
+
+function showResults(data) {
+	clearRoutes();
+	parkings = data;
+	selectedIndex = -1;
+	parkings.forEach((parking, i) => { parking.rank = i + 1; });
+
+	if (data.length === 0) {
+		setSearchMessage('Aucun parking public trouvé ici. Essayez une distance plus grande dans les filtres.', 'error');
+	} else {
+		setSearchMessage(data.length + (data.length > 1 ? ' parkings trouvés' : ' parking trouvé'));
+	}
+	renderResults();
+	placeParkingMarkers();
+	showView('results');
+	setSheet('');
+}
+
+/* Distance shown for a parking: from the user if known, else from the searched point */
+function displayedDistance(parking) {
+	if (hasUserLocation()) return { meters: distMeters(parking.pos, userLocation), from: 'de vous' };
+	if (searchCenter && searchCenter.lat != null) return { meters: distMeters(parking.pos, searchCenter), from: 'du lieu' };
+	return { meters: -1, from: '' };
+}
+
+function renderResults() {
+	const block = document.getElementById('resultsBlock');
+	const empty = document.getElementById('resultsEmpty');
+	const list = document.getElementById('resultsList');
+	if (!list) return;
+
+	empty.hidden = parkings.length > 0;
+	block.hidden = parkings.length === 0;
+	if (parkings.length === 0) {
+		empty.querySelector('strong').textContent = searchCenter ? 'Aucun parking trouvé' : 'Trouvez un parking';
+		return;
+	}
+	document.getElementById('resultsCount').textContent = parkings.length + (parkings.length > 1 ? ' parkings' : ' parking');
+
+	const sort = document.getElementById('resultsSort').value;
+	const order = parkings.map((parking, i) => i);
+	if (sort === 'capacity') order.sort((a, b) => parkings[b].capacity - parkings[a].capacity);
+	else if (sort === 'free') order.sort((a, b) => (parkings[a].fee == 0 ? 0 : 1) - (parkings[b].fee == 0 ? 0 : 1) || a - b);
+	else order.sort((a, b) => displayedDistance(parkings[a]).meters - displayedDistance(parkings[b]).meters);
+
+	list.replaceChildren();
+	for (const i of order) {
+		const parking = parkings[i];
+		const dist = displayedDistance(parking);
+		const li = document.createElement('li');
+		li.innerHTML =
+			'<button type="button" class="result' + (i === selectedIndex ? ' is-selected' : '') + '" data-index="' + i + '">'
+			+ '<span class="result__pin" aria-hidden="true">' + parking.rank + '</span>'
+			+ '<span class="result__main"><span class="result__name">' + escapeHtml(parkingName(parking)) + '</span>'
+			+ '<span class="result__meta"><span class="badge"><i class="fa-solid fa-car" aria-hidden="true"></i>' + parking.capacity + ' places</span>' + paymentBadges(parking, true) + '</span></span>'
+			+ '<span class="result__dist">' + escapeHtml(formatDistance(dist.meters)) + '<small>' + dist.from + '</small></span>'
+			+ '</button>';
+		li.firstChild.addEventListener('click', () => selectParking(i));
+		li.firstChild.addEventListener('mouseenter', () => bounceMarker(i));
+		list.appendChild(li);
+	}
+}
+
+function showView(view) {
+	document.getElementById('resultsView').hidden = (view !== 'results');
+	document.getElementById('searchDetailsSideBar').hidden = (view !== 'details');
+	document.getElementById('panelBody').scrollTop = 0;
+}
+
+/* ===================== Selected parking ===================== */
+
+async function selectParking(index) {
+	const parking = parkings[index];
+	if (!parking) return;
+	selectedIndex = index;
+	clearRoutes();
+	refreshMarkerIcons();
+	if (map) {
+		map.panTo(parking.pos);
+		if (map.getZoom() < 15) map.setZoom(16);
+	}
+
+	document.getElementById('titleParkSelected').textContent = parkingName(parking);
+	document.getElementById('paymentSelectedParking').innerHTML = paymentBadges(parking);
+	document.getElementById('capacitySelectedParking').textContent = parking.capacity + ' places';
+	const dist = displayedDistance(parking);
+	document.getElementById('distanceSelectedParking').textContent = dist.meters >= 0 ? formatDistance(dist.meters) + ' ' + dist.from : '—';
+	document.getElementById('openingHoursSelectedParking').textContent = formatOpeningHours(parking.openingHours);
+	document.getElementById('externalNavLink').href = 'https://www.google.com/maps/dir/?api=1&destination=' + parking.pos.lat + ',' + parking.pos.lng;
+	showView('details');
+	setSheet('');
+
+	// Address (server side geocoding, fetched once per parking)
+	const addressBox = document.getElementById('addressSelectedParking');
+	if (parking.address) {
+		addressBox.textContent = parking.address.formatted;
+	} else {
+		addressBox.innerHTML = '<span class="skeleton">Adresse en cours…</span>';
+		try {
+			parking.address = await getAddressFromPos(parking.pos);
+		} catch (err) {
+			console.error('Address could not be fetched', err);
+			parking.address = { formatted: 'Adresse inconnue' };
+		}
+		if (selectedIndex === index) addressBox.textContent = parking.address.formatted;
+	}
+	// Remember the parking for the "add to my history" page
+	setCurrentParkingInSession(parking);
+
+	showAvailability(parking, index);
+}
+
+function showAvailability(parking, index) {
+	const slots = document.getElementById('nbSlotsSelectedParking');
+	const gauge = document.getElementById('slotsGauge');
+	const draw = () => {
+		if (selectedIndex !== index) return;
+		const free = parking.nbFreeSlots;
+		if (free < 0) {
+			slots.textContent = '? / ' + parking.capacity;
+			gauge.hidden = true;
+			return;
+		}
+		const ratio = parking.capacity > 0 ? free / parking.capacity : 0;
+		slots.textContent = free + ' / ' + parking.capacity;
+		gauge.hidden = false;
+		gauge.classList.toggle('is-mid', ratio < 0.5 && ratio >= 0.2);
+		gauge.classList.toggle('is-low', ratio < 0.2);
+		requestAnimationFrame(() => { gauge.firstElementChild.style.width = Math.round(ratio * 100) + '%'; });
+	};
+	if (parking.nbFreeSlots !== -1) {
+		draw();
+		return;
+	}
+	slots.innerHTML = '<span class="skeleton">Calcul…</span>';
+	gauge.hidden = true;
+	gauge.firstElementChild.style.width = '0';
+	getNbOfAvailableSlots(parking).then((free) => {
+		parking.nbFreeSlots = free;
+	}).catch((err) => {
+		console.error('Data could not be fetched or parsed from Overpass API', err);
+		parking.nbFreeSlots = -2;
+	}).finally(draw);
+}
+
+function backToResults() {
+	selectedIndex = -1;
+	clearRoutes();
+	refreshMarkerIcons();
+	renderResults();
+	showView('results');
+}
+
+/* ===================== Routes ===================== */
+
+async function showRoutes() {
+	const parking = parkings[selectedIndex];
+	if (!parking) return;
+	if (!map) {
+		setSearchMessage('Carte indisponible : utilisez « Ouvrir dans Maps » pour l\'itinéraire.', 'error');
+		return;
+	}
+	if (!hasUserLocation()) {
+		setSearchMessage('Récupération de votre position…', 'loading');
+		await refreshUserLocation();
+		if (!hasUserLocation()) return;
+	}
+	setSearchMessage('Calcul de l\'itinéraire…', 'loading');
+	clearRoutes();
+	try {
+		const result = await directionsService.route({
+			origin: userLocation,
+			destination: parking.pos,
+			travelMode: google.maps.TravelMode.DRIVING,
+			provideRouteAlternatives: true,
+			language: 'fr-FR'
+		});
+		routeResult = result;
+		const count = Math.min(result.routes.length, ROUTE_COLORS.length);
+		for (let i = 0; i < count; i++) {
+			const renderer = new google.maps.DirectionsRenderer({
+				map: map,
+				directions: result,
+				routeIndex: i,
+				suppressMarkers: true,
+				preserveViewport: i > 0,
+				polylineOptions: { strokeColor: ROUTE_COLORS[i], strokeWeight: i === 0 ? 7 : 5, strokeOpacity: i === 0 ? 0.95 : 0.6 }
+			});
+			routeRenderers.push(renderer);
+		}
+		renderRouteChoices();
+		selectRoute(0);
+		setSearchMessage('');
+	} catch (e) {
+		setSearchMessage('L\'itinéraire n\'a pas pu être calculé (' + e.message + ')', 'error');
+	}
+}
+
+function renderRouteChoices() {
+	const list = document.getElementById('routesList');
+	list.replaceChildren();
+	routeRenderers.forEach((renderer, i) => {
+		const leg = routeResult.routes[i].legs[0];
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'route';
+		button.style.setProperty('--route-clr', ROUTE_COLORS[i]);
+		button.setAttribute('aria-pressed', 'false');
+		button.innerHTML = '<span class="route__dot" aria-hidden="true"></span><strong></strong><span></span>';
+		button.querySelector('strong').textContent = leg.duration.text;
+		button.querySelector('span:last-child').textContent = leg.distance.text + (routeResult.routes[i].summary ? ' · par ' + routeResult.routes[i].summary : '');
+		button.addEventListener('click', () => selectRoute(i));
+		list.appendChild(button);
+	});
+	document.getElementById('routeBox').hidden = false;
+}
+
+/* Keep the chosen route in front and list its steps */
+function selectRoute(index) {
+	routeRenderers.forEach((renderer, i) => {
+		renderer.setOptions({ polylineOptions: { strokeColor: ROUTE_COLORS[i], strokeWeight: i === index ? 7 : 5, strokeOpacity: i === index ? 0.95 : 0.35, zIndex: i === index ? 2 : 1 } });
+		renderer.setDirections(routeResult); // redraw with the new options
+	});
+	document.querySelectorAll('#routesList .route').forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+
+	const steps = document.getElementById('stepsList');
+	steps.replaceChildren();
+	for (const step of routeResult.routes[index].legs[0].steps) {
+		const li = document.createElement('li');
+		const text = document.createElement('span');
+		text.innerHTML = step.instructions; // HTML written by the Google Directions API
+		const distance = document.createElement('span');
+		distance.textContent = step.distance.text;
+		li.append(text, distance);
+		steps.appendChild(li);
+	}
+}
+
+function clearRoutes() {
+	routeRenderers.forEach((renderer) => renderer.setMap(null));
+	routeRenderers = [];
+	routeResult = null;
+	const box = document.getElementById('routeBox');
+	if (box) {
+		box.hidden = true;
+		document.getElementById('routesList').replaceChildren();
+		document.getElementById('stepsList').replaceChildren();
+	}
+}
+
+/* ===================== Map and markers ===================== */
+
+/* Parking pin: a rounded "road sign" with the result number (red when selected) */
+function pinIcon(rank, selected) {
+	const fill = selected ? '#e10a0a' : '#101217';
+	const size = selected ? 44 : 34;
+	const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="34" height="42" viewBox="0 0 34 42">'
+		+ '<path d="M7 1h20a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6h-6l-4 7-4-7H7a6 6 0 0 1-6-6V7a6 6 0 0 1 6-6z" fill="' + fill + '" stroke="#fff" stroke-width="2"/>'
+		+ '<rect x="7" y="27" width="20" height="2.5" rx="1" fill="' + (selected ? '#fff' : '#e10a0a') + '"/>'
+		+ '<text x="17" y="22" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="15" fill="#fff">' + rank + '</text></svg>';
+	return {
+		url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
+		scaledSize: new google.maps.Size(size, size * 42 / 34),
+		anchor: new google.maps.Point(size / 2, size * 42 / 34)
+	};
+}
+
+function placeParkingMarkers() {
+	markers.forEach((marker) => marker.setMap(null));
+	markers = [];
+	if (!map) return;
+	const bounds = new google.maps.LatLngBounds();
+	parkings.forEach((parking, i) => {
+		const marker = new google.maps.Marker({
+			position: parking.pos,
+			map: map,
+			title: parkingName(parking),
+			icon: pinIcon(parking.rank, false),
+			zIndex: 10
+		});
+		marker.addListener('click', () => selectParking(i));
+		markers.push(marker);
+		bounds.extend(parking.pos);
+	});
+	if (searchCenter && searchCenter.lat != null) bounds.extend(searchCenter);
+	if (parkings.length > 0) {
+		map.fitBounds(bounds, panelPadding());
+		google.maps.event.addListenerOnce(map, 'idle', () => { if (map.getZoom() > 17) map.setZoom(17); });
+	}
+}
+
+/* Keep the markers out from under the panel */
+function panelPadding() {
+	const mobile = window.matchMedia('(max-width: 820px)').matches;
+	const panel = document.getElementById('sideBarContent');
+	return mobile
+		? { top: 60, left: 40, right: 40, bottom: (panel ? panel.offsetHeight : 0) + 30 }
+		: { top: 70, right: 60, bottom: 60, left: (panel ? panel.offsetWidth : 0) + 60 };
+}
+
+function refreshMarkerIcons() {
+	markers.forEach((marker, i) => {
+		marker.setIcon(pinIcon(parkings[i].rank, i === selectedIndex));
+		marker.setZIndex(i === selectedIndex ? 100 : 10);
+	});
+}
+
+function bounceMarker(index) {
+	const marker = markers[index];
+	if (!marker) return;
+	marker.setAnimation(google.maps.Animation.BOUNCE);
+	setTimeout(() => marker.setAnimation(null), 700);
+}
+
+function placeUserMarker() {
+	if (!map || !hasUserLocation()) return;
+	if (userMarker) userMarker.setMap(null);
+	userMarker = new google.maps.Marker({
+		position: userLocation,
+		map: map,
+		title: 'Ma position',
+		zIndex: 200,
+		icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: '#1f6feb', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3 }
+	});
+}
+
+function placeAddressMarker(coord, address) {
+	removeAddressMarker();
+	if (!map) return;
+	addressMarker = new google.maps.Marker({
+		position: { lat: coord.lat, lng: coord.lng },
+		map: map,
+		title: address,
+		zIndex: 150,
+		icon: { path: 'M12 0C7 0 3 4 3 9c0 6.6 9 15 9 15s9-8.4 9-15c0-5-4-9-9-9zm0 12.5A3.5 3.5 0 1 1 12 5.5a3.5 3.5 0 0 1 0 7z', fillColor: '#6e4ce0', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 1.5, scale: 1.6, anchor: new google.maps.Point(12, 24) }
+	});
+}
+
+function removeAddressMarker() {
+	if (addressMarker) addressMarker.setMap(null);
+	addressMarker = null;
+}
+
+/* Button on the map: center the map on the user */
+async function addLocationToMap() {
+	await refreshUserLocation();
+	if (map && hasUserLocation()) {
+		map.panTo(userLocation);
+		map.setZoom(15);
+	}
+}
+
+function createMapButton(action, text, title, icon, iconOnly = false) {
+	const button = document.createElement('button');
+	button.className = 'btn btn--solid map-control';
+	button.type = 'button';
+	button.title = title;
+	button.setAttribute('aria-label', title);
+	button.innerHTML = '<i class="fa-solid ' + icon + '" aria-hidden="true"></i>';
+	if (!iconOnly) button.append(' ' + text);
+	button.addEventListener('click', action);
+	return button;
+}
+
+/* Dark map when the site is dark (called by theme.js) */
+const DARK_MAP_STYLE = [
+	{ elementType: 'geometry', stylers: [{ color: '#1b1e24' }] },
+	{ elementType: 'labels.text.fill', stylers: [{ color: '#a3a9b5' }] },
+	{ elementType: 'labels.text.stroke', stylers: [{ color: '#111317' }] },
+	{ featureType: 'poi', stylers: [{ visibility: 'off' }] },
+	{ featureType: 'road', elementType: 'geometry', stylers: [{ color: '#2c313b' }] },
+	{ featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#3a414d' }] },
+	{ featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0c1622' }] },
+	{ featureType: 'transit', stylers: [{ visibility: 'off' }] }
+];
+const LIGHT_MAP_STYLE = [
+	{ featureType: 'poi', elementType: 'labels', stylers: [{ visibility: 'off' }] },
+	{ featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] }
+];
+function switchMapTheme(theme) {
+	if (map) map.setOptions({ styles: theme === 'dark' ? DARK_MAP_STYLE : LIGHT_MAP_STYLE });
 }
 
 /*
-    Initialization of the map with the parameters, the events and the buttons
+	Called by the Google Maps script once it is loaded
 */
 function initMap() {
-	map = new google.maps.Map(document.getElementById("map"), {
-		center: {
-			lat: 48,
-			lng: 2
-		},
-		zoom: 8,
-		mapTypeId: google.maps.MapTypeId.ROADMAP,
-		mapTypeControlOptions : {
-			style:google.maps.MapTypeControlStyle.DROPDOWN_MENU,
-		},
+	map = new google.maps.Map(document.getElementById('map'), {
+		center: { lat: 46.6, lng: 2.4 }, // France
+		zoom: 6,
+		clickableIcons: false,
+		streetViewControl: false,
+		mapTypeControl: false,
+		fullscreenControl: false,
+		zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM },
+		styles: (typeof currentTheme === 'function' && currentTheme() === 'dark') ? DARK_MAP_STYLE : LIGHT_MAP_STYLE
 	});
-	map.addListener('click', () => {
-        if(_globalAllMarkers != undefined || _globalAllMarkers.length != 0){
-            for (let i = 0; i < _globalAllMarkers.length; i++) {
-                if(_globalAllMarkers[i].getMap() == null && _globalAllMarkers[i] != _selectedMarker){
-                    _globalAllMarkers[i].setMap(map);
-                    removeInstructions();
-                    hideInstructions();
-                }
-            }
-        }
-        if(_selectedMarkerInfoWindow != undefined){
-            _selectedMarkerInfoWindow.close();
-        }
+	directionsService = new google.maps.DirectionsService();
 
-        if (_globalDirectionsRenderer.length != 0 || _globalDirectionsRenderer != []) {
-            for (let i = 0; i < _globalDirectionsRenderer.length; i++) {
-                _globalDirectionsRenderer[i].setMap(null);                
-            }
-        }
-    });
-    const directionsService = new google.maps.DirectionsService();
-    _globalDirectionsService = directionsService;
-    
-    const bottomRightDiv = document.createElement("div");
-	const topCenterDiv = document.createElement("div");
-    const locationButton = createMapButton(addLocationToMap, "Localisez-moi", "Recentrer la carte sur votre position", "fa-location-crosshairs");
-	const searchNearPosButton = createMapButton(searchNearUser, "Parkings autour de moi", "Chercher les parkings autour de votre position", "fa-square-parking");
+	const locate = document.createElement('div');
+	locate.appendChild(createMapButton(addLocationToMap, '', 'Centrer la carte sur ma position', 'fa-location-crosshairs', true));
+	map.controls[google.maps.ControlPosition.RIGHT_BOTTOM].push(locate);
 
-    bottomRightDiv.appendChild(locationButton);
-    topCenterDiv.appendChild(searchNearPosButton);
-
-    map.controls[google.maps.ControlPosition.RIGHT_BOTTOM].push(bottomRightDiv);
-    map.controls[google.maps.ControlPosition.TOP_CENTER].push(topCenterDiv);
-
-    // Address typed in the header search bar: search it now that the map exists
-    if (window.pendingAddressSearch) {
-        getParkingsNearAddress(window.pendingAddressSearch);
-    }
+	// Results found before the map was ready
+	if (parkings.length) placeParkingMarkers();
+	startPendingSearch();
 }
 
-
-/*
-    Close the previous information window and open another information window
-*/
-function openInfoWindow(infoWindow, prevInfoWindow, marker, map){
-	if(prevInfoWindow != null){
-		prevInfoWindow.close();
-        removeInstructions();
-        hideInstructions();
+/* Address typed in the header search bar of another page (index.php?q=...) */
+let pendingSearchDone = false;
+function startPendingSearch() {
+	if (pendingSearchDone) return;
+	pendingSearchDone = true;
+	if (window.pendingAddressSearch) {
+		getParkingsNearAddress(window.pendingAddressSearch);
 	}
-	infoWindow.open({
-		anchor: marker,
-		map,
-	});
 }
 
-/*
-    Place every parkings found on the map using markers
-*/
-function placeMarkers(allMarkers, data) {
-    // Disable any direction renderer existing
-    if (_globalDirectionsRenderer.length != 0 || _globalDirectionsRenderer != []) {
-        for (let i = 0; i < _globalDirectionsRenderer.length; i++) {
-            _globalDirectionsRenderer[i].setMap(null);                
-        }
-    }
+/* ===================== Page setup ===================== */
 
-    // Looping through the data received from the request
-	data.forEach((parking) => {
-		let distance = parking.distance;
-		if(distance<0){
-			distance = "";
-		}else{
-			distance = distance.toFixed(0).toString() + " m";
-		}
-		if (parking.pos.lat != undefined && parking.pos.lng != undefined) {
-            // create a new marker for each parking
-			const marker = new google.maps.Marker({
-				position: {
-					lat: parking.pos.lat,
-					lng: parking.pos.lng
-				},
-				map,
-				title: distance,
-			});
-            // create an information window for each parking
-			var infoWindow = new google.maps.InfoWindow({
-				content: "",
-				ariaLabel: distance,
-			});
-			marker.setMap(map);
+window.addEventListener('DOMContentLoaded', () => {
+	const sort = document.getElementById('resultsSort');
+	if (!sort) return;
+	sort.addEventListener('change', renderResults);
+	document.getElementById('backToResults').addEventListener('click', backToResults);
+	document.getElementById('routeButton').addEventListener('click', showRoutes);
 
-            // when the marker is clicked, show the address found in the information window
-			marker.addListener("click", async function(){
-				// The address is fetched once per parking and kept with it
-				if(parking.addressHtml == undefined){
-					try{
-						parking.address = await getAddressFromPos(parking.pos);
-						// Name (if known) + address, escaped because they come from external APIs
-						parking.addressHtml = (parking.name ? "<b>" + escapeHtml(parking.name) + "</b><br>" : "") + escapeHtml(parking.address.formatted);
-					} catch(err){
-						console.error("Data could not be fetched from the geocoding API", err);
-						parking.addressHtml = (parking.name ? "<b>" + escapeHtml(parking.name) + "</b><br>" : "") + "Adresse inconnue";
-					}
-				}
-				_selectedMarkerAddress = parking.addressHtml;
-
-				openInfoWindow(infoWindow, prevInfoWindow, marker, map);
-				prevInfoWindow = infoWindow;
-                
-                // add button to interact with the history of parking visited 
-                if(_globalUserMarker == null){
-                    infoWindow.setContent(_selectedMarkerAddress+ '<br>' + '<span class="invalid-box">Position requise pour l\'itinéraire</span> <br> <a href="addToHistory.php" class="map-button">Ajouter</a>');
-                } else{
-                    // add another button to join the parking from user's location
-                    infoWindow.setContent(_selectedMarkerAddress + '<br>' + '<button type="button" class="map-button" onClick="goTo('+ _globalUserMarker.getPosition().lat() +','+ _globalUserMarker.getPosition().lng() +','+ marker.getPosition().lat() +','+marker.getPosition().lng()+');">Itinéraire</button> <br> <a href="addToHistory.php" class="map-button">Ajouter</a>');
-				}
-
-                _selectedMarkerInfoWindow = infoWindow;
-
-				setCurrentParkingInSession(parking);
-				displaySelectedParking(parking);
-			});
-            
-            marker.addListener("click", () => {
-                _selectedMarker = marker;
-                displayMarker(allMarkers, infoWindow, prevInfoWindow, marker, map);
-            });
-
-            infoWindow.addListener('closeclick', ()=>{
-                _selectedMarker = undefined;
-                displayMarker(allMarkers, infoWindow, prevInfoWindow, marker, map);
-            });
-
-            // add the markers to an array of markers to keep a trace of it
-			allMarkers.push(marker);
-            _globalAllMarkers = allMarkers;
-		}
-	});
-}
-
-/*
-    Display every markers on the map
-*/
-function displayMarker(allMarkers, infoWindow, prevInfoWindow, marker, map){
-    for (let i = 0; i < allMarkers.length; i++) {
-        if(allMarkers[i].getPosition() != marker.getPosition()){
-            if(allMarkers[i].getMap() == null){
-                allMarkers[i].setMap(map);
-                infoWindow.close();
-                removeInstructions();
-                hideInstructions();
-            }else{
-                openInfoWindow(infoWindow, prevInfoWindow, marker, map);
-                allMarkers[i].setMap(null);
-            }
-        }
-    }
-    if(_globalDirectionsRenderer.length != 0 || _globalDirectionsRenderer != undefined){
-        _globalDirectionsRenderer.forEach((renderer) =>{
-            if(renderer.getMap() == map){
-                renderer.setMap(null);
-            }
-        });
-    }
-}
-
-/*
-    Function that process the duration of the travel and show the route on the map
-*/
-function goTo (latOrigin, lngOrigin, latDestination, lngDestination) {
-    const origin = new google.maps.LatLng(latOrigin, lngOrigin);
-    const destination = new google.maps.LatLng(latDestination, lngDestination);
-    calculateAndDisplayRoute(_globalDirectionsService, origin, destination);
-};
-
-
-/*
-    Remove all markers from the map and in the data
-*/
-function removeAllMarkers(allMarkers) {
-	allMarkers.forEach((marker) => {
-		marker.setMap(null);
-	});
-
-    allMarkers = [];
-}
-
-/*
-    Place a marker on the user's location
-*/
-function placeUserMarker(){
-	if(_globalUserMarker != null){
-		_globalUserMarker.setMap(null);
-	}
-	let icon = {
-		path: "M13 4.069V2h-2v2.069A8.01 8.01 0 0 0 4.069 11H2v2h2.069A8.008 8.008 0 0 0 11 19.931V22h2v-2.069A8.007 8.007 0 0 0 19.931 13H22v-2h-2.069A8.008 8.008 0 0 0 13 4.069zM12 18c-3.309 0-6-2.691-6-6s2.691-6 6-6 6 2.691 6 6-2.691 6-6 6z",
-		fillColor: "blue",
-		fillOpacity: 1.0,
-		strokeWeight: 0,
-		rotation: 0,
-		scale: 2,
-		anchor: new google.maps.Point(12,12),
+	// Filters summary ("1 km · 10 parkings")
+	const radius = document.getElementById('distanceSlider');
+	const max = document.getElementById('nbMaxSlider');
+	const summary = () => {
+		document.getElementById('filtersSummary').textContent = String(radius.value).replace('.', ',') + ' km · ' + max.value + ' max';
 	};
-    return placeMarker(userLocation, icon, "Ma position actuelle", null);
-}
+	radius.addEventListener('input', summary);
+	max.addEventListener('input', summary);
+	summary();
 
-/*
-    Place a marker(a blue flag) on the address desired
-*/
-function placeMarkerAddress(coordAddress, address){
-	let icon = {
-		path: "M 0 0 V 15 H 0.5 V 0 H 0 M 0.5 1 L 10 4 L 0.5 8",
-		fillColor: "blue",
-		fillOpacity: 1.0,
-		strokeWeight: 0,
-		rotation: 0,
-		scale: 3,
-		anchor: new google.maps.Point(12,12),
-	};
-
-	return placeMarker(coordAddress, icon, "Addresse recherchée", address);
-}
-
-/*
-    General function to place a marker at a position desired
-*/
-function placeMarker(posMarker, icon, title, description){
-	if(posMarker.lat == null || posMarker.lng == null){
-		return null;
-	}
-	const marker = new google.maps.Marker({
-        position: posMarker,
-		icon:icon,
-		title: title,
-    });
-
-	if(description != null){
-		var infoWindow = new google.maps.InfoWindow({
-			content: description,
-		});
-		marker.addListener("click", async function(){
-			openInfoWindow(infoWindow, prevInfoWindow, marker, map);
-			prevInfoWindow = infoWindow;
-		});
-	}
-
-	marker.setMap(map);
-    return marker;
-}
-
-/*
-    Function used by a button on the map to locate the user's position and center the map on it
-*/
-function addLocationToMap(){
-	refreshUserLocation().then(() =>{
-		if(userLocation.lat != null && userLocation.lng != null){
-			map.setCenter(new google.maps.LatLng(userLocation.lat, userLocation.lng));
-			map.setZoom(15);
-			_globalUserMarker = placeUserMarker();
-		}
-	});
-}
-
-/* 
-    General function to create button with 
-*/
-function createMapButton(action, textContent, title, icon) {
-    // Styled by .map-control in app.css (same notched style as the other buttons)
-    const controlButton = document.createElement("button");
-    controlButton.className = "btn btn--solid map-control";
-    controlButton.innerHTML = '<i class="fa-solid ' + icon + '" aria-hidden="true"></i> ';
-    controlButton.append(textContent);
-    controlButton.title = title;
-    controlButton.type = "button";
-    controlButton.addEventListener("click", action);
-    return controlButton;
-}
-
-/*
-    Find multiple routes and show them on the map
-*/
-function calculateAndDisplayRoute(directionsService, origin, destination/*, allMarkers, map*/) {
-    let color;
-    removeAllDirectionsRenderer();
-    removeInstructions();
-
-    // using google direction service to find multiple routes with parameters
-    directionsService
-      .route({
-        origin: origin,
-        destination: destination,
-        travelMode: google.maps.TravelMode.DRIVING,
-        provideRouteAlternatives: true,
-        language: "fr-FR",
-      })
-      .then((result) => {
-        for(let i = 0; i < result.routes.length && i < 2; i++){
-            // colors to differentiate between the routes
-            if(i%2==0){
-                color = '#00458E';
-            }else{
-                color = '#ED1C24';
-            }
-            // create a new direction renderer of each route found
-            let directionsRenderer = new google.maps.DirectionsRenderer({markerOptions:{visible:false}, polylineOptions:{strokeColor: color, strokeWeight: 10}});
-            directionsRenderer.setMap(map);
-            directionsRenderer.setDirections(result);
-            directionsRenderer.setRouteIndex(i);
-
-            // global array to keep a trace of every renderer to be used in the application
-            _globalDirectionsRenderer.push(directionsRenderer);
-            _globalDirectionsResult = result;
-        }
-
-        routesSelectionButton(result);
-
-        /*
-        document.getElementById("warnings-panel").innerHTML =
-          "<b>" + result.routes[0].warnings + "</b>";
-        */
-        //showSteps(result, allMarkers, map);
-      })
-      .catch((e) => {
-        setSearchMessage("L'itinéraire n'a pas pu être calculé (" + e.message + ")", true);
-      });
-}
-
-/*
-    Create selection button to select a route to follow
-*/
-function routesSelectionButton(directionResult){
-    let text = '<br><div style="margin-top:0%; margin-bottom:0%">';
-
-    for (let i = 0; i < directionResult.routes.length && i < 2; i++) {
-        let route = directionResult.routes[i];
-        let legs = route.legs[0];
-
-        let j = 1;
-        if(i%2==0){
-            color = '#00458E';
-        }else{
-            color = '#ED1C24';
-        }
-        j = j + i;  
-        text = text + '<div style="margin-top:5%"><label><mark style="color: white; background-color:'+color+'; margin-right: 3%;">'+'Trajet'+ j + " : </mark></label>" + legs.duration.text + '<button style="margin-left:5%;" onClick="selectedRoute('+i+');">Sélectionner</button></div>';
-    }
-    text += '</div><br> <a href="addToHistory.php" class="map-button">Ajouter</a>';
-    _selectedMarkerInfoWindow.setContent(_selectedMarkerAddress + text);
-}
-
-/*
-    Hide every other routes except the selected one
-*/
-function selectedRoute(index){
-    for (let i = 0; i < _globalDirectionsRenderer.length; i++) {
-        _globalDirectionsRenderer[i].setMap(map);
-    }
-    _globalSelectedRoute = _globalDirectionsRenderer[index];
-    for (let i = 0; i < _globalDirectionsRenderer.length; i++) {
-        if(_globalDirectionsRenderer[i] != _globalSelectedRoute){
-            _globalDirectionsRenderer[i].setMap(null);
-        }
-    }
-    stepsSelectedRoute(index);
-}
-
-function stepsSelectedRoute(routeIndex){
-    let tableInstructionDuration = [];
-
-    let route = _globalDirectionsResult.routes[routeIndex];
-    for (let i = 0; i < route.legs[0].steps.length; i++) {
-        let instruction = route.legs[0].steps[i].instructions;
-        let distance =  route.legs[0].steps[i].distance.text;
-        tableInstructionDuration.push({instruction, distance});
-    }
-    showInstructions();
-    removeInstructions();
-    displayRouteInstructions(tableInstructionDuration);
-}
-
-function showSteps(directionResult, allMarkers, map) {
-    const myRoute = directionResult.routes[0].legs[0];
-
-    for (let i = 0; i < myRoute.steps.length; i++) {
-      /*
-        const marker = (allMarkers[i] =
-        allMarkers[i] || new google.maps.Marker());
-  
-      marker.setMap(map);
-      marker.setPosition(myRoute.steps[i].start_location);
-      attachInstructionText(
-        marker,
-        myRoute.steps[i].instructions,
-        map
-      );
-      */
-  }
-}
-
-/*
-    Remove every directions renderer of the map and in the data
-*/
-function removeAllDirectionsRenderer(){
-    // (pop() inside the loop used to skip half of the routes)
-    _globalDirectionsRenderer.forEach((renderer) => renderer.setMap(null));
-    _globalDirectionsRenderer = [];
-}
+	// No map key: the search still works (list only)
+	if (!window.mapsExpected) startPendingSearch();
+});

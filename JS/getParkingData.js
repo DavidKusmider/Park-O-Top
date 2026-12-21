@@ -193,7 +193,8 @@ function getParkingName(data) {
 */
 
 async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxElements) {
-  let msgBox = document.getElementById('searchMsgBox');
+  // Progress shown over the map (setSearchMessage is defined in map.js)
+  const status = (text) => { if (typeof setSearchMessage === 'function') setSearchMessage(text, 'loading'); };
 
   if (maxElements < 1) {
     maxElements = 10;
@@ -218,11 +219,11 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
   let data = [];
 
   try {
-    msgBox.textContent = "Recherche des parkings..."; // Used to display in a span a message to the user
+    status("Recherche des parkings…");
     const out = await overpassFetch(query);
     let nbParkings = out.elements.length;
 
-    msgBox.textContent = "Traitement des données...";
+    status("Traitement des données…");
 
     for (let i = 0; i < nbParkings; i++) {
       let parking = {
@@ -288,7 +289,6 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
 
       }
     }
-    msgBox.textContent = "";
     // Nearest parkings to the searched point first, and no more than asked
     if (searchPos.lat != null && searchPos.lng != null) {
       data.sort((a, b) => distMeters(a.pos, searchPos) - distMeters(b.pos, searchPos));
@@ -296,7 +296,6 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
     return data.slice(0, maxElements);
   }
   catch (error) {
-    msgBox.textContent = "";
     throw error;
   }
 }

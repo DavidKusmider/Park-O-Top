@@ -19,6 +19,7 @@ function applyTheme(theme) {
 	// Charts read their colors from the theme variables
 	if (typeof switchUserGraphsTheme === 'function') switchUserGraphsTheme(theme);
 	if (typeof switchPredictGraphTheme === 'function') switchPredictGraphTheme(theme);
+	if (typeof switchMapTheme === 'function') switchMapTheme(theme);
 }
 
 async function toggleTheme() {
@@ -67,4 +68,37 @@ document.addEventListener('DOMContentLoaded', () => {
 			}
 		});
 	}
+
+	// Toasts: close button, and success messages close by themselves
+	const closeToast = (toast) => {
+		toast.classList.add('is-leaving');
+		setTimeout(() => toast.remove(), 300);
+	};
+	document.querySelectorAll('.toast').forEach((toast) => {
+		const close = toast.querySelector('[data-toast-close]');
+		if (close) close.addEventListener('click', () => closeToast(toast));
+		if (toast.hasAttribute('data-autoclose')) setTimeout(() => closeToast(toast), 5000);
+	});
 });
+
+/*
+	Show a toast from JavaScript (type: success, error or info)
+*/
+function showToast(text, type = 'info') {
+	let box = document.querySelector('.toasts');
+	if (!box) {
+		box = document.createElement('div');
+		box.className = 'toasts';
+		document.body.appendChild(box);
+	}
+	const icons = { success: 'fa-circle-check', error: 'fa-circle-exclamation', info: 'fa-circle-info' };
+	const toast = document.createElement('div');
+	toast.className = 'toast toast--' + type;
+	toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+	toast.innerHTML = '<i class="fa-solid ' + (icons[type] || icons.info) + '" aria-hidden="true"></i><span></span><button type="button" class="icon-btn" aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button>';
+	toast.querySelector('span').textContent = text;
+	const close = () => { toast.classList.add('is-leaving'); setTimeout(() => toast.remove(), 300); };
+	toast.querySelector('button').addEventListener('click', close);
+	box.appendChild(toast);
+	setTimeout(close, type === 'error' ? 8000 : 4000);
+}

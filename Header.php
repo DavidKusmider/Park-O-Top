@@ -1,4 +1,36 @@
-<?php require_once __DIR__ . '/PHP/config.php'; ?>
+<?php
+require_once __DIR__ . '/PHP/config.php';
+
+// Current page, to highlight its link
+$currentPage = basename($_SERVER['SCRIPT_NAME'] ?? '');
+$sections = [
+  'map' => ['index.php'],
+  'history' => ['history.php', 'fullHistory.php', 'addToHistory.php'],
+  'graphs' => ['userGraphs.php'],
+  'predict' => ['predictExpenses.php'],
+  'contact' => ['form.php'],
+  'team' => ['aboutUs.php'],
+  'profile' => ['profile.php'],
+];
+$current = function (string $section) use ($sections, $currentPage): string {
+  return in_array($currentPage, $sections[$section], true) ? ' aria-current="page"' : '';
+};
+
+if (is_logged_in()) {
+  $links = [
+    ['map', 'index.php', 'fa-map-location-dot', 'Carte'],
+    ['history', 'history.php', 'fa-clock-rotate-left', 'Historique'],
+    ['graphs', 'userGraphs.php', 'fa-chart-column', 'Graphiques'],
+    ['predict', 'predictExpenses.php', 'fa-wand-magic-sparkles', 'Prévisions'],
+  ];
+} else {
+  $links = [
+    ['map', 'index.php', 'fa-map-location-dot', 'Carte'],
+    ['team', 'aboutUs.php', 'fa-people-group', 'L\'équipe'],
+    ['contact', 'form.php', 'fa-envelope', 'Contact'],
+  ];
+}
+?>
 
 <a class="visually-hidden" href="#main">Aller au contenu</a>
 <header class="site-header">
@@ -8,13 +40,26 @@
       <span>PARK'O TOP</span>
     </a>
 
+    <nav class="site-nav" aria-label="Navigation principale">
+      <?php foreach ($links as [$section, $href, $icon, $label]): ?>
+        <a href="./<?= $href ?>"<?= $current($section) ?>><i class="fa-solid <?= $icon ?>" aria-hidden="true"></i><span><?= e($label) ?></span></a>
+      <?php endforeach; ?>
+    </nav>
+
+    <?php if ($currentPage !== 'index.php'): ?>
     <form class="search-bar" id="search-address-form" action="index.php" method="get" role="search">
-      <label for="search-address-text" class="visually-hidden">Adresse ou ville</label>
-      <input class="input" id="search-address-text" name="q" type="search" maxlength="200" placeholder="Une adresse, une ville…" value="<?= e($_GET['q'] ?? '') ?>">
-      <button type="submit" class="btn" style="--clr: var(--clr-blue)"><i class="fa-solid fa-magnifying-glass"></i><span class="visually-hidden">Rechercher</span></button>
+      <div class="search-input">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <label for="search-address-text" class="visually-hidden">Chercher un parking près d'une adresse</label>
+        <input class="input" id="search-address-text" name="q" type="search" maxlength="200" placeholder="Chercher un parking près de…" value="<?= e($_GET['q'] ?? '') ?>">
+      </div>
     </form>
+    <?php endif; ?>
 
     <div class="header-actions">
+      <?php if ($currentPage !== 'index.php'): ?>
+        <a class="icon-btn header-search-link" href="./index.php" aria-label="Chercher un parking"><i class="fa-solid fa-magnifying-glass"></i></a>
+      <?php endif; ?>
       <button type="button" class="icon-btn" id="themeToggle" aria-pressed="false" aria-label="Activer le mode sombre"><i class="fa-solid fa-moon"></i></button>
 
       <?php if (is_logged_in()): ?>
@@ -31,16 +76,25 @@
               <span><?= e($_SESSION['VAR_profil']['email']) ?></span>
             </div>
             <a href="./profile.php"><i class="fa-solid fa-user"></i>Profil</a>
-            <a href="./history.php"><i class="fa-solid fa-clock-rotate-left"></i>Historique</a>
+            <a href="./fullHistory.php"><i class="fa-solid fa-list"></i>Toutes mes visites</a>
             <a href="./form.php"><i class="fa-solid fa-life-ring"></i>Support</a>
+            <a href="./aboutUs.php"><i class="fa-solid fa-people-group"></i>L'équipe</a>
             <form action="PHP/signOut.php" method="post">
               <button type="submit" id="disconnectButton"><i class="fa-solid fa-right-from-bracket"></i>Se déconnecter</button>
             </form>
           </div>
         </div>
       <?php else: ?>
-        <a href="registerLogin.php" id="connectButton" class="btn" style="--clr: var(--clr-red)">Se connecter</a>
+        <a href="registerLogin.php" id="connectButton" class="btn btn--sm" style="--clr: var(--clr-red)">Se connecter</a>
       <?php endif; ?>
     </div>
   </div>
 </header>
+
+<?php if (is_logged_in()): ?>
+<nav class="tabbar" aria-label="Navigation principale (mobile)">
+  <?php foreach ($links as [$section, $href, $icon, $label]): ?>
+    <a href="./<?= $href ?>"<?= $current($section) ?>><i class="fa-solid <?= $icon ?>" aria-hidden="true"></i><?= e($label) ?></a>
+  <?php endforeach; ?>
+</nav>
+<?php endif; ?>

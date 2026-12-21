@@ -55,22 +55,48 @@ async function createTable(fullMode) {
 	const columns = (fullMode ? COLUMNS_FULL : COLUMNS_BY_PARKING).concat(COLUMNS_ADDRESS);
 	try {
 		const listOfVisits = await getListOfVisits(fullMode);
+		document.getElementById("tableEmpty").hidden = listOfVisits.length > 0;
 		if (listOfVisits.length === 0) {
-			const row = document.createElement("tr");
-			addToRow(row, "Aucun stationnement dans votre historique pour le moment.", false);
-			table.appendChild(row);
+			updateCount(0, 0);
 			return;
 		}
 		addHeader(table, columns);
 		for (const visit of listOfVisits) {
 			addElementToHistory(table, visit, columns);
 		}
+		filterTable();
 	} catch (err) {
 		console.error(err);
 	}
 }
 
+function setViewButtons(fullMode) {
+	document.getElementById("viewFull").setAttribute("aria-pressed", String(fullMode));
+	document.getElementById("viewByParking").setAttribute("aria-pressed", String(!fullMode));
+}
+
+/*
+	Keep only the rows that contain the text typed in the filter
+*/
+function filterTable() {
+	const text = document.getElementById("tableFilter").value.trim().toLowerCase();
+	const rows = document.querySelectorAll("#tableFullHistory tr:not(#headerTable)");
+	let shown = 0;
+	rows.forEach((row) => {
+		const match = text === "" || row.textContent.toLowerCase().includes(text);
+		row.hidden = !match;
+		if (match) shown++;
+	});
+	updateCount(shown, rows.length);
+}
+
+function updateCount(shown, total) {
+	const label = (n) => n + (n > 1 ? " lignes" : " ligne");
+	document.getElementById("tableCount").textContent = shown === total ? label(total) : shown + " / " + label(total);
+}
+
 async function createFullTable() {
+	setViewButtons(true);
 	if (isFullMode !== true) {
 		isFullMode = true;
 		await createTable(true);
@@ -78,6 +104,7 @@ async function createFullTable() {
 }
 
 async function createTableByParking() {
+	setViewButtons(false);
 	if (isFullMode !== false) {
 		isFullMode = false;
 		await createTable(false);

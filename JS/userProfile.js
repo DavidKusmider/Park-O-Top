@@ -99,4 +99,46 @@ function refreshDate() {
 
     // It's valid
     searchData(startDate, endDate);
+    updatePeriodChips();
 }
+
+/*
+    Quick periods: last 30 days, this year, everything
+*/
+function setPeriod(period) {
+    const today = new Date();
+    const end = dateToString(today.getFullYear(), today.getMonth() + 1, today.getDate());
+    let start = "2010-01-01";
+    if (period === "month") {
+        const d = new Date(today.getTime() - 30 * 24 * 3600 * 1000);
+        start = dateToString(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    } else if (period === "year") {
+        start = dateToString(today.getFullYear(), 1, 1);
+    }
+    document.getElementById("Start_date").value = start;
+    document.getElementById("End_date").value = end;
+    refreshDate();
+}
+
+/* Highlight the chip of the current period (none if the dates were typed) */
+function updatePeriodChips() {
+    const start = document.getElementById("Start_date").value;
+    const end = document.getElementById("End_date").value;
+    const today = new Date();
+    const todayString = dateToString(today.getFullYear(), today.getMonth() + 1, today.getDate());
+    const monthAgo = new Date(today.getTime() - 30 * 24 * 3600 * 1000);
+    const periods = {
+        month: dateToString(monthAgo.getFullYear(), monthAgo.getMonth() + 1, monthAgo.getDate()),
+        year: dateToString(today.getFullYear(), 1, 1),
+        all: "2010-01-01"
+    };
+    document.querySelectorAll("[data-period]").forEach((chip) => {
+        chip.setAttribute("aria-pressed", String(end === todayString && start === periods[chip.dataset.period]));
+    });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("[data-period]").forEach((chip) => {
+        chip.addEventListener("click", () => setPeriod(chip.dataset.period));
+    });
+});

@@ -32,25 +32,33 @@ $pageTitle = 'Historique';
                         <label for="End_date">Au</label>
                         <input type="date" id="End_date" name="End_date" oninput="refreshDate()" min="2010-01-01" max="2030-12-31">
                     </div>
+                    <div class="chips" role="group" aria-label="Périodes rapides">
+                        <button type="button" class="chip" data-period="month" aria-pressed="false">30 jours</button>
+                        <button type="button" class="chip" data-period="year" aria-pressed="false">Cette année</button>
+                        <button type="button" class="chip" data-period="all" aria-pressed="true">Tout</button>
+                    </div>
                 </div>
                 <p class="alert alert--error" id="date_error_message" style="display: none;" role="alert">La date de fin est avant la date de début.</p>
             </div>
 
             <div class="stats" id="profileTable" style="margin-top: var(--space-5);">
                 <div class="stat" style="--stat-clr: var(--clr-blue)">
+                    <span class="stat__icon"><i class="fa-solid fa-euro-sign" aria-hidden="true"></i></span>
                     <span class="stat__label">Dépenses totales</span>
-                    <span class="stat__value" id="expensesProfileTable">…</span>
-                    <a href="userGraphs.php" class="btn btn--sm" style="--clr: var(--clr-blue)">Graphiques</a>
+                    <span class="stat__value" id="expensesProfileTable"><span class="skeleton">00,00 €</span></span>
+                    <a href="userGraphs.php" class="btn btn--sm" style="--clr: var(--clr-blue)"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Graphiques</a>
                 </div>
                 <div class="stat" style="--stat-clr: var(--clr-amber)">
+                    <span class="stat__icon"><i class="fa-solid fa-star" aria-hidden="true"></i></span>
                     <span class="stat__label">Parking favori</span>
-                    <span class="stat__value" id="favoriteParkingProfileTable">…</span>
-                    <a href="predictExpenses.php" class="btn btn--sm" style="--clr: var(--clr-amber)">Prédiction des dépenses</a>
+                    <span class="stat__value" id="favoriteParkingProfileTable"><span class="skeleton">Parking favori</span></span>
+                    <a href="predictExpenses.php" class="btn btn--sm" style="--clr: var(--clr-amber)"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Prévisions</a>
                 </div>
                 <div class="stat" style="--stat-clr: var(--clr-green)">
-                    <span class="stat__label">Nombre de stationnements</span>
-                    <span class="stat__value" id="visitedProfileTable">…</span>
-                    <a href="fullHistory.php" class="btn btn--sm" style="--clr: var(--clr-green)">Liste des visites</a>
+                    <span class="stat__icon"><i class="fa-solid fa-square-parking" aria-hidden="true"></i></span>
+                    <span class="stat__label">Stationnements</span>
+                    <span class="stat__value" id="visitedProfileTable"><span class="skeleton">00</span></span>
+                    <a href="fullHistory.php" class="btn btn--sm" style="--clr: var(--clr-green)"><i class="fa-solid fa-list" aria-hidden="true"></i> Toutes les visites</a>
                 </div>
             </div>
         </main>

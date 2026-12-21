@@ -16,7 +16,7 @@ Search around you or around an address, filter the parkings, plan the car and wa
 ![OpenStreetMap](https://img.shields.io/badge/OpenStreetMap-data-7EBC6F?style=for-the-badge&logo=openstreetmap&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
-[Demo](#-demo) · [Features](#-features) · [Screenshots](#-screenshots) · [Quick start](#-quick-start) · [Parking data](#%EF%B8%8F-parking-data) · [Tech stack](#-tech-stack) · [Configuration](#%EF%B8%8F-configuration) · [Security](#-security)
+[Demo](#-demo) · [Features](#-features) · [Screenshots](#-screenshots) · [Quick start](#-quick-start) · [Parking data](#%EF%B8%8F-parking-data) · [Tech stack](#-tech-stack) · [Configuration](#%EF%B8%8F-configuration) · [Security](#-security) · [Docs](#-documentation)
 
 <br>
 
@@ -303,11 +303,32 @@ Copy `.env.example` to `.env` and fill it in. `.env` is ignored by git: keys nev
 
 - Passwords are hashed with **Argon2id**; older bcrypt hashes are upgraded at the next login. New passwords need 8 characters or more, with a letter and a digit.
 - Every form and every POST request carries a **CSRF token** tied to the session.
-- **Rate limits**: 5 failed logins per account (20 per address) in 15 minutes, 5 sign-ups and 5 contact messages per address per hour, and limits on parking, address and photo lookups.
+- **Rate limits**: 5 failed logins per account from one address (20 for any account) in 15 minutes, 5 sign-ups and 5 contact messages per address per hour, and limits on parking, address and photo lookups.
 - Session cookie **HttpOnly, SameSite=Lax**, Secure over HTTPS; sessions end after 2 hours without activity.
 - Headers: **Content-Security-Policy** with a nonce (no inline event handlers), nosniff, frame denied, referrer and permissions policies, HSTS over HTTPS. Apache and PHP versions are hidden.
 - Apache never serves `.env`, `.git`, `data/`, `docker/`, the Docker and Markdown files, or the PHP files that are only included.
 - Every query uses **prepared statements**, and every endpoint checks that the data belongs to the logged-in user.
+
+## 📚 Documentation
+
+The [`docs/`](docs/README.md) folder explains how everything works, with animated diagrams. It reads on GitHub and as an Obsidian vault.
+
+| Page | What you learn |
+| --- | --- |
+| [Overview](docs/01-overview.md) | What the project is, who uses it, the numbers |
+| [Features](docs/02-features.md) | Every feature, page by page, with screenshots |
+| [Architecture](docs/03-architecture.md) | Pages, endpoints, scripts, the life of a search |
+| [Technology stack](docs/04-tech-stack.md) | Each library, service and tool, and why |
+| [Data model](docs/05-data-model.md) | Tables, OpenStreetMap data, schema upgrades |
+| [Security](docs/06-security.md) | Passwords, rate limits, CSRF, sessions, headers |
+| [Parking search](docs/07-parking-search.md) | Data sources, the free-space estimate, photos, routes |
+| [Administration](docs/08-administration.md) | Map import, contact messages, database, cache, logs |
+| [Languages](docs/09-languages.md) | Where the French texts come from |
+| [Emails](docs/10-email.md) | The contact form and its fallback |
+| [Deployment](docs/11-deployment.md) | Docker build, volumes, upgrades, going online |
+| [Configuration](docs/12-configuration.md) | Every variable, constant and cache duration |
+| [Testing](docs/13-testing.md) | Quick checks, checklist, the demo script |
+| [Troubleshooting](docs/14-troubleshooting.md) | Known errors and their fixes |
 
 ## 📁 Project structure
 
@@ -328,7 +349,7 @@ Copy `.env.example` to `.env` and fill it in. `.env` is ignored by git: keys nev
 │                            charts, history, timer, theme, security (CSRF), easter eggs
 ├── assets/                  CSS, images, vendor libraries (Leaflet, Chart.js, Font Awesome)
 ├── tools/demo/              Playwright script that records the demo and the screenshots
-└── docs/                    screenshots, demo video and GIF, logo
+└── docs/                    technical documentation (GitHub and Obsidian), screenshots, demo, animated diagrams
 ```
 
 ## 👥 Authors

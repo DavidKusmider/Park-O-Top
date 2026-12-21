@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 240" width="1000" height="240" role="img" aria-label="Route: the car drives from your position to the car park, then a dotted walk leads to the searched address">
+<defs><style>
+.t{font:700 16px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#f2f4f8}
+.s{font:500 13px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#9aa3b2}
+.m{font:600 13px ui-monospace,Consolas,monospace;fill:#4c8dff}
+.lbl{font:700 12px ui-monospace,Consolas,monospace;fill:#ff3b3b;letter-spacing:2px}
+.box{fill:#262c38;stroke:#fff;stroke-opacity:.12}
+.wire{fill:none;stroke:#fff;stroke-opacity:.18;stroke-width:2;stroke-dasharray:5 7}
+.flow{fill:none;stroke-width:2.5;stroke-dasharray:6 8;animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-14}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+.walk{stroke-dasharray:2 10;animation:flow 1s linear infinite}</style></defs>
+<rect width="1000" height="240" rx="18" fill="#1c2129"/>
+<text x="30" y="38" class="lbl">ROUTE · CAR LEG + WALK LEG</text>
+<path d="M90 190 C180 190 200 90 300 100 S470 190 560 120" fill="none" stroke="#4c8dff" stroke-width="9" stroke-linecap="round" opacity=".35"/><path d="M90 200 C200 220 240 140 320 150 S480 220 560 130" fill="none" stroke="#a777e3" stroke-width="5" stroke-linecap="round" opacity=".35" stroke-dasharray="1 0"/><path d="M90 190 C180 190 200 90 300 100 S470 190 560 120" fill="none" stroke="#4c8dff" stroke-width="5" stroke-linecap="round"/><path class="walk" d="M560 120 C620 80 660 90 700 70 S790 60 840 92" fill="none" stroke="#2ecc71" stroke-width="5" stroke-linecap="round"/><circle cx="90" cy="190" r="10" fill="#4c8dff" stroke="#fff" stroke-width="3"/><text class="s" x="90" y="222" text-anchor="middle">you</text><rect x="544" y="104" width="32" height="32" rx="7" fill="#4c8dff"/><text x="560" y="128" text-anchor="middle" style="font:900 22px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#fff">P</text><path d="M840 92 C828 74 820 66 820 54 A20 20 0 0 1 860 54 C860 66 852 74 840 92 Z" fill="#ff3b3b"/><circle cx="840" cy="54" r="8" fill="#fff"/><text class="s" x="840" y="116" text-anchor="middle">searched address</text><g><rect x="-14" y="-8" width="28" height="16" rx="5" fill="#ff3b3b"/><animateMotion dur="6s" repeatCount="indefinite" rotate="auto" keyPoints="0;1;1" keyTimes="0;.6;1" calcMode="linear" path="M90 190 C180 190 200 90 300 100 S470 190 560 120"/></g><circle r="6" fill="#2ecc71"><animateMotion dur="6s" repeatCount="indefinite" keyPoints="0;0;1" keyTimes="0;.6;1" calcMode="linear" path="M560 120 C620 80 660 90 700 70 S790 60 840 92"/></circle><rect class="box" x="30" y="60" width="210" height="52" rx="10"/><text class="t" x="44" y="84" style="fill:#4c8dff">🚗 12 min · 4.3 km</text><text class="s" x="44" y="102">2nd route in purple</text><rect class="box" x="760" y="150" width="210" height="52" rx="10"/><text class="t" x="774" y="174" style="fill:#2ecc71">🚶 4 min · 300 m</text><text class="s" x="774" y="192">arrivée vers 17:42</text>
+</svg>

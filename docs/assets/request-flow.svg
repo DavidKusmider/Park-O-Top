@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 240" width="1000" height="240" role="img" aria-label="One request: the browser calls an endpoint; Apache adds headers, config.php checks the session, the endpoint reads the cache or MySQL and answers JSON">
+<defs><style>
+.t{font:700 16px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#f2f4f8}
+.s{font:500 13px 'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#9aa3b2}
+.m{font:600 13px ui-monospace,Consolas,monospace;fill:#4c8dff}
+.lbl{font:700 12px ui-monospace,Consolas,monospace;fill:#ff3b3b;letter-spacing:2px}
+.box{fill:#262c38;stroke:#fff;stroke-opacity:.12}
+.wire{fill:none;stroke:#fff;stroke-opacity:.18;stroke-width:2;stroke-dasharray:5 7}
+.flow{fill:none;stroke-width:2.5;stroke-dasharray:6 8;animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-14}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></defs>
+<rect width="1000" height="240" rx="18" fill="#1c2129"/>
+<text x="30" y="38" class="lbl">ONE REQUEST · BROWSER → SERVER → JSON</text>
+<rect class="box" x="30" y="90" width="168" height="70" rx="12" style="stroke:#4c8dff;stroke-opacity:1;stroke-width:2"/><text class="t" x="114.0" y="124.0" text-anchor="middle">Browser</text><text class="s" x="114.0" y="141.0" text-anchor="middle">map.js · fetch()</text><rect class="box" x="222" y="90" width="168" height="70" rx="12" style="stroke:#ff3b3b;stroke-opacity:1;stroke-width:2"/><text class="t" x="306.0" y="124.0" text-anchor="middle">Apache</text><text class="s" x="306.0" y="141.0" text-anchor="middle">headers · blocked paths</text><path class="flow" d="M200 125 H220" stroke="#ff3b3b"/><rect class="box" x="414" y="90" width="168" height="70" rx="12" style="stroke:#ffb020;stroke-opacity:1;stroke-width:2"/><text class="t" x="498.0" y="124.0" text-anchor="middle">config.php</text><text class="s" x="498.0" y="141.0" text-anchor="middle">session · CSRF · CSP</text><path class="flow" d="M392 125 H412" stroke="#ffb020"/><rect class="box" x="606" y="90" width="168" height="70" rx="12" style="stroke:#a777e3;stroke-opacity:1;stroke-width:2"/><text class="t" x="690.0" y="124.0" text-anchor="middle">overpass.php</text><text class="s" x="690.0" y="141.0" text-anchor="middle">rate limit · query</text><path class="flow" d="M584 125 H604" stroke="#a777e3"/><rect class="box" x="798" y="90" width="168" height="70" rx="12" style="stroke:#2ecc71;stroke-opacity:1;stroke-width:2"/><text class="t" x="882.0" y="124.0" text-anchor="middle">Cache / MySQL</text><text class="s" x="882.0" y="141.0" text-anchor="middle">JSON files · OsmFeatures</text><path class="flow" d="M776 125 H796" stroke="#2ecc71"/><circle r="9" fill="#ffb020"><animateMotion dur="5s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;.5;1" calcMode="linear" path="M114 182 H882"/></circle><path d="M114 182 H882" class="wire"/><text class="s" x="114" y="214">GET /PHP/overpass.php?type=parkings&amp;lat=…&amp;lng=…</text><text class="s" x="882" y="214" text-anchor="end">← {"elements": […], "source": "local"}</text>
+</svg>

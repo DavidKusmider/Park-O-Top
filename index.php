@@ -47,10 +47,12 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 
 					<details class="filters" id="filtersBox">
 						<summary>
-							<i class="fa-solid fa-sliders" aria-hidden="true"></i> Filtres
-							<span class="filters__count" id="filtersCount" hidden></span>
-							<span class="summary__value" id="filtersSummary"></span>
-							<i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+							<span class="filters__icon" aria-hidden="true"><i class="fa-solid fa-sliders"></i></span>
+							<span class="filters__title">
+								<span>Filtres <span class="filters__count" id="filtersCount" hidden></span></span>
+								<small class="summary__value" id="filtersSummary"></small>
+							</span>
+							<span class="filters__chevron" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span>
 						</summary>
 						<div class="filters__body" id="filtersForm">
 							<p class="filters__section">Recherche</p>

@@ -18,14 +18,16 @@ Please note that this project needs an Internet connection (maps, routes, parkin
 | PHP + Apache | 8.5 (`php:8.5-apache-trixie`, Debian 13) | Supported until the end of 2029, Argon2id and OPcache built in |
 | MySQL | 9.7 LTS (`mysql:9.7`) | Long-term support release: no surprise major upgrade |
 | Composer | 2.9 (build only) | Installs PHPMailer 7, kept outside the web root |
+| OSM import tool | `ubuntu:24.04` with `osmium-tool` and `php-cli` (on demand only) | Loads Geofabrik extracts into MySQL |
 | Front-end | Vanilla JS, Chart.js 4, Leaflet 1.9, Font Awesome | Served by the site itself (no CDN) |
 
 ### How the image is built
 
-The `Dockerfile` has two stages:
+The `Dockerfile` has three stages:
 
 1. **vendor** (`composer:2.9`): installs the PHP packages from `composer.lock`. This layer is cached and only rebuilt when `composer.json` or `composer.lock` change.
 2. **app** (`php:8.5-apache-trixie`): adds the `mysqli` extension, the production `php.ini`, the Apache security settings (`docker/`), copies the packages to `/var/www/vendor` and the site to `/var/www/html`. Composer itself is not in the final image.
+3. **osm-import** (`ubuntu:24.04`): the optional tool that imports OpenStreetMap data (see [Local parking data](#local-parking-data-recommended)). It is only built when you run it.
 
 `.dockerignore` keeps `.git`, `.env`, `docs/`, the Markdown files and the database dump out of the image.
 
@@ -33,7 +35,8 @@ The `Dockerfile` has two stages:
 
 - `db` (MySQL) stores its data in the `db-data` volume. It creates the tables and the demo account from `data/init.sql` on its first start only. Its health check pings MySQL over TCP, which only answers once the first-start setup is finished.
 - `app` starts only when `db` is healthy (`depends_on: condition: service_healthy`). It keeps its cache and the contact messages in the `app-storage` volume. Its health check calls `/health.php`.
-- Both restart automatically (`restart: unless-stopped`) and read their settings from `.env`.
+- `osm-import` is in the `tools` profile: `docker compose up` doesn't start it. It runs once, then stops.
+- `app` and `db` restart automatically (`restart: unless-stopped`) and read their settings from `.env`.
 - Database updates (new tables or columns) are applied by the app itself on the first database access, so an existing database is never lost.
 
 ## Installation
@@ -88,6 +91,22 @@ To see code changes without rebuilding, add `compose.dev.yml` (it mounts this fo
 ```bash
 docker compose -f docker-compose.yml -f compose.dev.yml up -d --build
 ```
+
+### Local parking data (recommended)
+
+By default, parking searches use the public Overpass servers. They are often overloaded (errors 429, 503, 504). The site then falls back to Nominatim, with fewer results. To avoid this, import the OpenStreetMap data of your region into the database, as the Overpass documentation suggests:
+
+```bash
+docker compose --profile tools run --rm osm-import
+```
+
+- It downloads the regions in `OSM_REGIONS` (`.env`) from [Geofabrik](https://download.geofabrik.de/). The default is Île-de-France (about 300 MB).
+- `osmium` keeps only parkings and the places used for the free-slot estimate. The result goes into the `OsmFeatures` and `OsmAreas` tables.
+- Inside an imported region, searches are answered by MySQL in a few milliseconds. Outside, the site uses Overpass as before.
+- Run the same command again to refresh the data (for example once a month). An unchanged file is not downloaded again. The site keeps the old data until the new import is complete.
+- Downloads are kept in `data/osm/` (gitignored). Delete them to free space.
+
+A whole country works too (`OSM_REGIONS=europe/france`, about 4.5 GB to download and a few GB of RAM for the conversion). Several regions are separated by commas.
 
 ### How to stop
 

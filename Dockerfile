@@ -34,3 +34,13 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl -fsS -o /dev/null http://127.0.0.1/health.php || exit 1
 
 EXPOSE 80
+
+# ---------- Optional tool: import of OpenStreetMap data (osmium + PHP CLI) ----------
+# Built only when asked: docker compose --profile tools run --rm osm-import
+FROM ubuntu:24.04 AS osm-import
+RUN export DEBIAN_FRONTEND=noninteractive && apt-get update \
+    && apt-get install -y --no-install-recommends osmium-tool php-cli php-mysql curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY docker/osm/ /opt/osm/
+RUN chmod +x /opt/osm/import.sh
+ENTRYPOINT ["/opt/osm/import.sh"]

@@ -234,6 +234,68 @@ function cached_overpass(string $query, int $ttl, ?callable $fallback = null): a
 	json_response(['error' => 'Les serveurs OpenStreetMap sont surchargés. Réessayez dans un instant.'], 503);
 }
 
+/* ---------- Local OpenStreetMap data (imported with the osm-import tool) ---------- */
+
+const LOCAL_PARKING = 10;
+
+/* True when an imported extract covers this point (false if nothing was imported or the database is down) */
+function local_covers(float $lat, float $lng): bool {
+	try {
+		$row = db_query('SELECT 1 FROM OsmAreas WHERE ? BETWEEN minLat AND maxLat AND ? BETWEEN minLng AND maxLng LIMIT 1', 'dd', [$lat, $lng])
+			->get_result()->fetch_row();
+		return $row !== null;
+	} catch (DatabaseUnavailable | mysqli_sql_exception $e) {
+		return false; // no import yet (missing table) or no database
+	}
+}
+
+/* Distance in meters, for SQL: rows of a box, then exact circle */
+const DISTANCE_SQL = '6371000 * 2 * ASIN(SQRT(POW(SIN(RADIANS(lat - ?) / 2), 2) + COS(RADIANS(?)) * COS(RADIANS(lat)) * POW(SIN(RADIANS(lng - ?) / 2), 2)))';
+
+/*
+	Public parkings from the local tables, in the shape of an Overpass answer.
+	$center + $radius: a circle; else the whole box.
+*/
+function local_parkings(array $box, ?array $center, int $radius, int $limit): array {
+	[$south, $west, $north, $east] = $box;
+	$distance = $center ? DISTANCE_SQL : '0';
+	$params = $center ? [$center[0], $center[0], $center[1]] : [];
+	$sql = "SELECT osmType, osmId, lat, lng, minLat, minLng, maxLat, maxLng, tags, $distance AS distance
+		FROM OsmFeatures
+		WHERE category = ? AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
+		  AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(tags, '$.access')), '') NOT IN ('private', 'no')
+		  AND (osmType <> 'node' OR JSON_EXTRACT(tags, '$.capacity') IS NOT NULL)"
+		. ($center ? ' HAVING distance <= ?' : '') . ' ORDER BY distance LIMIT ?';
+	$params = array_merge($params, [LOCAL_PARKING, $south, $north, $west, $east], $center ? [$radius] : [], [$limit]);
+	$types = ($center ? 'ddd' : '') . 'idddd' . ($center ? 'i' : '') . 'i';
+	$elements = [];
+	foreach (db_query($sql, $types, $params)->get_result() as $row) {
+		$element = ['type' => $row['osmType'], 'id' => (int) $row['osmId'], 'tags' => json_decode($row['tags'] ?? '{}', true) ?: []];
+		if ($row['osmType'] === 'node') {
+			$element['lat'] = (float) $row['lat'];
+			$element['lon'] = (float) $row['lng'];
+		} else {
+			$element['bounds'] = ['minlat' => (float) $row['minLat'], 'minlon' => (float) $row['minLng'], 'maxlat' => (float) $row['maxLat'], 'maxlon' => (float) $row['maxLng']];
+		}
+		$elements[] = $element;
+	}
+	return ['elements' => $elements, 'source' => 'local'];
+}
+
+/* Number of features of each activity category within $radius meters */
+function local_activity_counts(float $lat, float $lng, int $radius, int $categories): array {
+	$box = box_around($lat, $lng, $radius);
+	$sql = 'SELECT category, COUNT(*) FROM OsmFeatures
+		WHERE category < ? AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ? AND ' . DISTANCE_SQL . ' <= ?
+		GROUP BY category';
+	$counts = array_fill(0, $categories, 0);
+	$result = db_query($sql, 'idddddddi', [$categories, $box[0], $box[2], $box[1], $box[3], $lat, $lat, $lng, $radius])->get_result();
+	foreach ($result as $row) {
+		$counts[(int) $row['category']] = (int) $row['COUNT(*)'];
+	}
+	return $counts;
+}
+
 /* ---------- Checked parameters ---------- */
 
 function float_param(string $name, float $min, float $max): float {
@@ -282,6 +344,15 @@ switch ($_GET['type'] ?? '') {
 			$where = "(around:$radius,$lat,$lng)";
 			$fallback = fn() => nominatim_parkings(box_around($lat, $lng, $radius));
 		}
+		// Imported data first: instant, and no public server involved
+		if ($area !== '') {
+			$box = town_box($area);
+			if ($box && local_covers(($box[0] + $box[2]) / 2, ($box[1] + $box[3]) / 2)) {
+				json_response(local_parkings($box, null, 0, $max * 3));
+			}
+		} elseif (local_covers($lat, $lng)) {
+			json_response(local_parkings(box_around($lat, $lng, $radius), [$lat, $lng], $radius, $max * 3));
+		}
 		// More results than needed: some are dropped by the browser, then the nearest ones are kept
 		$query = $prefix . "(way$filter$where;relation$filter$where;node$filter" . "[capacity]$where;);out tags bb " . ($max * 3) . ';';
 		json_response(cached_overpass($query, PARKINGS_TTL, $fallback));
@@ -304,6 +375,9 @@ switch ($_GET['type'] ?? '') {
 			'[office]',
 			'[amenity=parking]',
 		];
+		if (local_covers($lat, $lng)) {
+			json_response(['counts' => local_activity_counts($lat, $lng, 500, count($filters)), 'source' => 'local']);
+		}
 		$around = "(around:500,$lat,$lng)";
 		$query = implode('', array_map(fn($f) => "nwr$f$around;out count;", $filters));
 		$cached = cache_get($query, ACTIVITY_TTL);

@@ -108,7 +108,7 @@ $team = [
 				<li><i class="fa-brands fa-php" aria-hidden="true"></i> PHP</li>
 				<li><i class="fa-solid fa-database" aria-hidden="true"></i> MySQL</li>
 				<li><i class="fa-brands fa-js" aria-hidden="true"></i> JavaScript</li>
-				<li><i class="fa-solid fa-map" aria-hidden="true"></i> Leaflet</li>
+				<li><i class="fa-solid fa-map" aria-hidden="true"></i> Google Maps</li>
 				<li><i class="fa-solid fa-earth-europe" aria-hidden="true"></i> OpenStreetMap</li>
 				<li><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Chart.js</li>
 				<li><i class="fa-brands fa-docker" aria-hidden="true"></i> Docker</li>

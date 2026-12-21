@@ -16,7 +16,7 @@
 <!-- Design system: tokens (theme.css) then components and pages (app.css) -->
 <link rel="stylesheet" href="./assets/css/theme.css" />
 <link rel="stylesheet" href="./assets/css/app.css" />
-<script>window.PARKOTOP = { loggedIn: <?= is_logged_in() ? 'true' : 'false' ?>, cartoKey: <?= json_encode(env('CARTO_API_KEY'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> };</script>
+<script>window.PARKOTOP = { loggedIn: <?= is_logged_in() ? 'true' : 'false' ?>, googleMapId: <?= json_encode(env('GOOGLE_MAPS_MAP_ID') ?: 'DEMO_MAP_ID', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> };</script>
 <script src="./JS/theme.js" defer></script>
 <script src="./JS/timer.js" defer></script>
 <script src="./JS/easter.js" defer></script>

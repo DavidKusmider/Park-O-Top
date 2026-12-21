@@ -7,8 +7,17 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 <html lang="fr">
 	<head>
 		<?php include_once("head.php"); ?>
-		<link rel="stylesheet" href="./assets/vendor/leaflet/leaflet.css" />
-		<script src="./assets/vendor/leaflet/leaflet.js"></script>
+<?php if (env('GOOGLE_MAPS_API_KEY')): ?>
+		<script>
+			// Google Maps bootstrap loader: the libraries are loaded on demand with google.maps.importLibrary()
+			(g=>{var h,a,k,p="The Google Maps JavaScript API",c="google",l="importLibrary",q="__ib__",m=document,b=window;b=b[c]||(b[c]={});var d=b.maps||(b.maps={}),r=new Set,e=new URLSearchParams,u=()=>h||(h=new Promise(async(f,n)=>{await (a=m.createElement("script"));e.set("libraries",[...r]+"");for(k in g)e.set(k.replace(/[A-Z]/g,t=>"_"+t[0].toLowerCase()),g[k]);e.set("callback",c+".maps."+q);a.src=`https://maps.${c}apis.com/maps/api/js?`+e;d[q]=f;a.onerror=()=>h=n(Error(p+" could not load."));a.nonce=m.querySelector("script[nonce]")?.nonce||"";m.head.append(a)}));d[l]?console.warn(p+" only loads once. Ignoring:",g):d[l]=(f,...n)=>r.add(f)&&u().then(()=>d[l](f,...n))})({
+				key: <?= json_encode(env('GOOGLE_MAPS_API_KEY'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+				v: "weekly",
+				language: "fr",
+				region: "FR"
+			});
+		</script>
+<?php endif; ?>
 		<script src="./JS/global.js"></script>
 		<script src="./JS/index.js"></script>
 		<script src="./JS/map.js"></script>
@@ -25,6 +34,12 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 		<main id="main" class="explore">
 			<div class="explore__map">
 				<div id="map" aria-label="Carte des parkings"></div>
+				<div class="map-config-error" id="mapConfigError"<?= env('GOOGLE_MAPS_API_KEY') ? ' hidden' : '' ?>>
+					<div>
+						<i class="fa-solid fa-map-location-dot fa-2x" aria-hidden="true"></i>
+						<p>La carte Google Maps n'est pas disponible (clé <code>GOOGLE_MAPS_API_KEY</code> absente ou refusée). La recherche de parkings fonctionne quand même dans la liste.</p>
+					</div>
+				</div>
 				<span id="searchMsgBox" role="status" aria-live="polite" hidden></span>
 			</div>
 
@@ -115,7 +130,7 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 
 						<div class="details__actions">
 							<button type="button" class="btn btn--solid" style="--clr: var(--clr-blue)" id="routeButton"><i class="fa-solid fa-route" aria-hidden="true"></i> Itinéraire</button>
-							<a class="btn" style="--clr: var(--clr-neutral)" id="externalNavLink" href="#" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> Ouvrir dans OSM</a>
+							<a class="btn" style="--clr: var(--clr-neutral)" id="externalNavLink" href="#" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> Ouvrir dans Maps</a>
 							<button type="button" class="btn" style="--clr: var(--clr-amber)" id="timerButton"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i> Minuteur</button>
 							<a class="btn btn--wide" style="--clr: var(--clr-green)" id="addVisitLink" href="addToHistory.php"><i class="fa-solid fa-plus" aria-hidden="true"></i> Ajouter à mon historique</a>
 						</div>

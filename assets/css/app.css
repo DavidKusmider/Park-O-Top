@@ -1306,15 +1306,17 @@ input[type="range"] { width: 100%; accent-color: var(--brand); }
 	.btn { padding-inline: 1em; }
 }
 
-/* ===================== Map (Leaflet) ===================== */
-.leaflet-container { font-family: var(--font-body); background: var(--surface-sunken); }
-.leaflet-control-attribution { font-size: 11px; }
-[data-theme="dark"] .leaflet-control-attribution { background: rgba(20, 22, 27, 0.75) !important; color: var(--text-muted); }
-[data-theme="dark"] .leaflet-control-attribution a { color: var(--clr-blue); }
-.leaflet-bar { border: 0 !important; box-shadow: var(--shadow-md) !important; border-radius: var(--radius-sm) !important; overflow: hidden; }
-.leaflet-bar a { width: 40px !important; height: 40px !important; line-height: 40px !important; color: var(--text) !important; background: var(--surface) !important; border-color: var(--line) !important; }
-.leaflet-bar a:hover { background: var(--surface-2) !important; }
-.map-control { width: 44px; height: 44px; box-shadow: var(--shadow-md); }
+/* ===================== Map (Google Maps) ===================== */
+#map { background: var(--surface-sunken); font-family: var(--font-body); }
+.map-control { width: 40px; height: 40px; margin: 0 10px 10px 0; box-shadow: var(--shadow-md); }
+.map-config-error { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; padding: var(--space-5); text-align: center; background: var(--surface-sunken); }
+.map-config-error[hidden] { display: none; }
+.map-config-error p { max-width: 36ch; color: var(--text-muted); }
+/* Marker sizes (Google anchors the content at its bottom center) */
+.gpin { width: 32px; height: 40px; }
+.gpin.is-selected { width: 40px; height: 50px; }
+.gdot { width: 22px; height: 22px; transform: translateY(50%); }
+.place-pin { width: 30px; height: 36px; display: grid; place-items: end center; }
 
 /* Parking pin: dark rounded sign with the result number */
 .pin { background: none; border: 0; }

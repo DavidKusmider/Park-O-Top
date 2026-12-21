@@ -2,11 +2,11 @@
 require_once __DIR__ . '/PHP/config.php';
 $pageTitle = 'Qui sommes-nous';
 
-// [initials, name, bio, LinkedIn]
+// [initials, name, bio, LinkedIn, photo (optional)]
 $team = [
 	['RB', 'Romain Barré', "Étudiant en 1re année en école d'ingénieur à CY Tech Cergy. Autonome et travailleur, j'ambitionne d'améliorer et d'approfondir mes connaissances et compétences grâce aux différents projets que je mène pendant ma scolarité et mon temps libre.", 'https://www.linkedin.com/in/romain-barr%C3%A9-a2892b253/'],
 	['YE', 'Yann Etrillard', "Étudiant en 1re année en école d'ingénieur à CY Tech Cergy. Passionné par l'informatique et les hautes technologies, je cherche constamment à acquérir de nouvelles compétences dans des domaines variés.", 'https://www.linkedin.com/in/yann-etrillard/'],
-	['DK', 'David Kusmider', "Étudiant en 1re année en école d'ingénieur à CY Tech Cergy et stagiaire chez CS SZWEDO. Je suis capable d'analyser, d'identifier les problèmes et de mettre en œuvre des solutions correctives en utilisant les techniques d'ingénierie acquises dans le cadre des cours et des projets. Je vise à devenir expert en cybersécurité.", 'https://www.linkedin.com/in/david-kusmider-b54304253/'],
+	['DK', 'David Kusmider', "Étudiant en 1re année en école d'ingénieur à CY Tech Cergy et stagiaire chez CS SZWEDO. Je suis capable d'analyser, d'identifier les problèmes et de mettre en œuvre des solutions correctives en utilisant les techniques d'ingénierie acquises dans le cadre des cours et des projets. Je vise à devenir expert en cybersécurité.", 'https://www.linkedin.com/in/david-kusmider-b54304253/', 'assets/img/team/david-kusmider.jpg'],
 	['RM', 'Robin Meneust', "Élève ingénieur en informatique en 1re année. L'informatique, et plus particulièrement le développement, me passionne par son large champ d'applications. Je veux continuer à utiliser et à approfondir mes compétences dans ce domaine.", 'https://www.linkedin.com/in/robin-meneust/'],
 	['BR', 'Baptiste Ruellan', "Étudiant en 1re année en école d'ingénieur à CY Tech Cergy. Fan d'informatique et plus particulièrement de développement, j'ai tendance à me lancer dans des projets triviaux plutôt que dans des choses plus instructives.", ''],
 ];
@@ -76,11 +76,15 @@ $team = [
 			<h2 id="teamTitle">Cinq développeurs, une seule place de parking</h2>
 			<p class="muted">Touchez une carte pour découvrir son profil.</p>
 			<div class="team-grid">
-				<?php foreach ($team as $i => [$initials, $name, $bio, $linkedin]): ?>
+				<?php foreach ($team as $i => $member): [$initials, $name, $bio, $linkedin] = $member; $photo = $member[4] ?? ''; ?>
 				<article class="flip-card" id="member-<?= $i ?>">
 					<div class="flip-card__inner">
 						<div class="flip-card__face flip-card__front card">
+							<?php if ($photo !== ''): ?>
+							<img class="avatar avatar--photo" src="./<?= e($photo) ?>" alt="Photo de <?= e($name) ?>" width="72" height="72" loading="lazy">
+							<?php else: ?>
 							<span class="avatar" aria-hidden="true"><?= e($initials) ?></span>
+							<?php endif; ?>
 							<h3><?= e($name) ?></h3>
 							<p class="role">Développeur · CY Tech</p>
 							<button type="button" class="btn btn--sm" style="--clr: var(--clr-neutral)" data-flip aria-expanded="false" aria-controls="member-<?= $i ?>-back"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Voir le profil</button>

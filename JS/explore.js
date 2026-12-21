@@ -196,8 +196,9 @@ function syncFilterControls() {
 		});
 	});
 	const radius = filters.radius < 1 ? filters.radius * 1000 + ' m' : String(filters.radius).replace('.', ',') + ' km';
-	document.getElementById('filtersSummary').textContent = radius + ' · ' + filters.max + ' max';
 	const count = activeFilterLabels().length;
+	document.getElementById('filtersSummary').textContent = radius + ' · ' + filters.max + ' résultats · '
+		+ (count ? count + (count > 1 ? ' filtres actifs' : ' filtre actif') : 'prix, type, horaires…');
 	const badge = document.getElementById('filtersCount');
 	badge.textContent = String(count);
 	badge.hidden = count === 0;

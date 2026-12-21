@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/PHP/config.php';
+require_once __DIR__ . '/PHP/logo.php';
 
 // Current page, to highlight its link
 $currentPage = basename($_SERVER['SCRIPT_NAME'] ?? '');
@@ -36,7 +37,7 @@ if (is_logged_in()) {
 <header class="site-header">
   <div class="container site-header__inner">
     <a class="brand" href="./index.php" aria-label="Park'O Top, accueil">
-      <img src="./assets/img/logo3.png" alt="" />
+      <?= logo_svg('header') ?>
       <span>PARK'O TOP</span>
     </a>
 

@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/PHP/logo.php'; ?>
 <?php $footerLoggedIn = function_exists('is_logged_in') && is_logged_in(); ?>
 <footer class="site-footer">
     <div class="footer-road" aria-hidden="true"></div>
@@ -18,7 +19,7 @@
         <div class="footer-grid">
             <div class="footer-brand">
                 <a class="brand" href="./index.php">
-                    <img src="./assets/img/logo3.png" alt="" />
+                    <?= logo_svg('footer') ?>
                     <span>PARK'O TOP</span>
                 </a>
                 <p>Trouvez un parking, estimez les places libres, suivez vos dépenses. Gratuit, sans publicité, avec les données ouvertes d'OpenStreetMap.</p>

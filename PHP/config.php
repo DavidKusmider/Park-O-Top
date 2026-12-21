@@ -43,7 +43,7 @@ function send_security_headers(): void {
 		'style-src' => "'self' 'unsafe-inline'",           // style="" attributes and map library styles
 		'img-src' => "'self' data: https://*.basemaps.cartocdn.com",
 		'font-src' => "'self'",
-		'connect-src' => "'self' https://router.project-osrm.org https://nominatim.openstreetmap.org",
+		'connect-src' => "'self' https://router.project-osrm.org",
 		'object-src' => "'none'",
 		'base-uri' => "'self'",
 		'form-action' => "'self'",

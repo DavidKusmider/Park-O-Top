@@ -199,16 +199,19 @@ function readFilters() {
 }
 
 /*
-	Coordinates of an address (OpenStreetMap Nominatim, France only)
+	Coordinates of an address (OpenStreetMap Nominatim through PHP/overpass.php, France only)
 */
 async function getCoordFromAddress(address) {
-	const url = 'https://nominatim.openstreetmap.org/search?countrycodes=fr&limit=1&format=json&q=' + encodeURIComponent(address);
-	const response = await fetch(url);
-	const out = await response.json();
-	if (out.length == 0) {
+	// Through the server: shared cache, and Nominatim is called at its pace
+	const response = await fetch('./PHP/overpass.php?type=address&q=' + encodeURIComponent(address));
+	const out = await response.json().catch(() => ({}));
+	if (out.notFound) {
 		throw new Error('Adresse non trouvée');
 	}
-	return { lat: parseFloat(out[0].lat), lng: parseFloat(out[0].lon), label: out[0].display_name };
+	if (!response.ok || !Number.isFinite(out.lat)) {
+		throw new Error(out.error || 'La recherche d\'adresse ne répond pas');
+	}
+	return { lat: out.lat, lng: out.lng, label: out.label };
 }
 
 /*
@@ -230,8 +233,12 @@ async function getParkingsNearAddress(address) {
 	try {
 		coord = await getCoordFromAddress(address);
 	} catch (err) {
-		setSearchMessage('Adresse introuvable en France : « ' + address + ' »', 'error');
-		if (input) input.classList.add('is-invalid');
+		if (err.message === 'Adresse non trouvée') {
+			setSearchMessage('Adresse introuvable en France : « ' + address + ' »', 'error');
+			if (input) input.classList.add('is-invalid');
+		} else {
+			setSearchMessage(err.message, 'error');
+		}
 		return;
 	}
 	placeAddressMarker(coord, address);

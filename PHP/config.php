@@ -61,8 +61,6 @@ if (session_status() !== PHP_SESSION_ACTIVE && PHP_SAPI !== 'cli') {
 	ini_set('session.use_strict_mode', '1');   // unknown session ids are refused
 	ini_set('session.use_only_cookies', '1');
 	ini_set('session.use_trans_sid', '0');
-	ini_set('session.sid_length', '48');
-	ini_set('session.sid_bits_per_character', '6');
 	// "__Host-" cookies are only accepted over HTTPS, for this exact host
 	session_name(is_https() ? '__Host-parkotop' : 'parkotop');
 	session_set_cookie_params([
@@ -131,22 +129,83 @@ function db(): mysqli {
 	if ($link === null) {
 		mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 		try {
-			$link = new mysqli(
+			$candidate = new mysqli(
 				env('DB_HOST', 'db'),
 				env('MYSQL_USER'),
 				env('MYSQL_PASSWORD'),
 				env('MYSQL_DATABASE', 'usersdata')
 			);
-			$link->set_charset('utf8mb4');
-			migrate_schema($link);
+			$candidate->set_charset('utf8mb4');
 		} catch (mysqli_sql_exception $e) {
-			error_log('Database connection failed: ' . $e->getMessage());
-			http_response_code(503);
-			exit('Base de données indisponible, réessayez dans quelques instants.');
+			error_log('Database connection failed (' . $e->getCode() . '): ' . $e->getMessage());
+			throw new DatabaseUnavailable(db_error_reason($e->getCode()), 0, $e);
 		}
+		try {
+			migrate_schema($candidate);
+		} catch (mysqli_sql_exception $e) {
+			error_log('Database migration failed (' . $e->getCode() . '): ' . $e->getMessage());
+			throw new DatabaseUnavailable("la mise à jour de la base de données a échoué (voir les logs du conteneur de l'application)", 0, $e);
+		}
+		$link = $candidate;
 	}
 	return $link;
 }
+
+/* The database can't be used: the message says why, without any secret */
+class DatabaseUnavailable extends RuntimeException {}
+
+function db_error_reason(int $code): string {
+	switch ($code) {
+		case 1045:
+			return "l'utilisateur ou le mot de passe MySQL de .env ne correspond pas à la base existante"
+				. " (la base garde les identifiants de sa première création)";
+		case 1044:
+		case 1049:
+			return "la base MYSQL_DATABASE de .env n'existe pas sur le serveur MySQL";
+		case 2002:
+		case 2005:
+		case 2006:
+			return 'le serveur MySQL ne répond pas (il démarre peut-être encore)';
+		default:
+			return "le serveur MySQL a refusé la connexion (code $code)";
+	}
+}
+
+/* Pages and APIs: an unavailable database gives a clear 503 answer instead of a PHP error */
+set_exception_handler(function (Throwable $e): void {
+	$isDb = $e instanceof DatabaseUnavailable;
+	if (!$isDb) {
+		error_log('Uncaught ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+	}
+	$message = $isDb
+		? 'Base de données indisponible : ' . $e->getMessage() . '. Réessayez dans quelques instants.'
+		: 'Une erreur interne est survenue. Réessayez dans quelques instants.';
+	if (!headers_sent()) {
+		http_response_code($isDb ? 503 : 500);
+	}
+	$accept = $_SERVER['HTTP_ACCEPT'] ?? '';
+	$isForm = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && str_contains($accept, 'text/html') && !isset($_SERVER['HTTP_X_CSRF_TOKEN']);
+	$referer = parse_url($_SERVER['HTTP_REFERER'] ?? '');
+	if ($isForm && !headers_sent() && ($referer['host'] ?? '') === parse_url('//' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)) {
+		// Classic form: back to the page of the form, with the message
+		parse_str($referer['query'] ?? '', $query);
+		$query['message'] = $message;
+		unset($query['ok']);
+		header('Location: ' . ($referer['path'] ?? '/') . '?' . http_build_query($query), true, 303);
+		return;
+	}
+	$wantsJson = str_contains($accept, 'application/json') || str_contains($_SERVER['SCRIPT_NAME'] ?? '', '/PHP/');
+	if ($wantsJson) {
+		if (!headers_sent()) {
+			header('Content-Type: application/json; charset=utf-8');
+		}
+		echo json_encode(['error' => $message]);
+	} else {
+		echo '<!DOCTYPE html><html lang="fr"><meta charset="UTF-8"><title>Service indisponible</title>'
+			. '<body style="font-family: system-ui, sans-serif; max-width: 40rem; margin: 15vh auto; padding: 0 1rem">'
+			. '<h1>Service momentanément indisponible</h1><p>' . e($message) . '</p><p><a href="/">Retour à l\'accueil</a></p>';
+	}
+});
 
 /*
 	Bring an existing database up to date (new databases already get it from data/init.sql).
@@ -282,8 +341,9 @@ function throttle_wait(string $bucket, int $max): int {
 function throttle_hit(string $bucket, int $window): void {
 	$now = time();
 	db_query(
-		'INSERT INTO RateLimits (bucket, hits, resetAt) VALUES (?, 1, ?)
-		 ON DUPLICATE KEY UPDATE hits = IF(resetAt < ?, 1, hits + 1), resetAt = IF(resetAt < ?, VALUES(resetAt), resetAt)',
+		'INSERT INTO RateLimits (bucket, hits, resetAt) VALUES (?, 1, ?) AS new
+		 ON DUPLICATE KEY UPDATE hits = IF(RateLimits.resetAt < ?, 1, RateLimits.hits + 1),
+		 resetAt = IF(RateLimits.resetAt < ?, new.resetAt, RateLimits.resetAt)',
 		'siii', [sha1($bucket), $now + $window, $now, $now]
 	);
 	if (random_int(1, 100) === 1) {
@@ -297,11 +357,15 @@ function throttle_clear(string $bucket): void {
 
 /* Check and count in one go: seconds to wait, or 0 */
 function throttle(string $bucket, int $max, int $window): int {
-	$wait = throttle_wait($bucket, $max);
-	if ($wait === 0) {
-		throttle_hit($bucket, $window);
+	try {
+		$wait = throttle_wait($bucket, $max);
+		if ($wait === 0) {
+			throttle_hit($bucket, $window);
+		}
+		return $wait;
+	} catch (DatabaseUnavailable $e) {
+		return 0; // the map must keep working when the database is down
 	}
-	return $wait;
 }
 
 /* "Trop de tentatives, réessayez dans 12 minutes." */

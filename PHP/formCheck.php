@@ -4,9 +4,8 @@
 	If the email can't be sent, the message is saved in a JSON file outside the web root.
 */
 require_once __DIR__ . '/config.php';
-require __DIR__ . '/PHPMailer/Exception.php';
-require __DIR__ . '/PHPMailer/PHPMailer.php';
-require __DIR__ . '/PHPMailer/SMTP.php';
+// Composer packages are installed outside the web root (/var/www/vendor), see the Dockerfile
+require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;

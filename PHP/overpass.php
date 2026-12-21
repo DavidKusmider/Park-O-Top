@@ -45,7 +45,6 @@ function http_get(string $url, int $timeout) {
 	]);
 	$body = curl_exec($curl);
 	$status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-	curl_close($curl);
 	return $status === 200 && $body ? json_decode($body, true) : null;
 }
 
@@ -63,7 +62,6 @@ function http_post(string $url, array $fields, int $timeout): array {
 	$body = curl_exec($curl);
 	$status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
 	$error = $body === false ? curl_error($curl) : '';
-	curl_close($curl);
 	return [$status, $body === false ? '' : $body, $error];
 }
 

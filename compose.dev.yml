@@ -1,0 +1,6 @@
+# Development: the code of this folder is used directly (no rebuild after a change).
+#   docker compose -f docker-compose.yml -f compose.dev.yml up -d --build
+services:
+  app:
+    volumes:
+      - .:/var/www/html

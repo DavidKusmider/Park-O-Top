@@ -9,12 +9,32 @@ A web app that searches for nearby parking lots (in France) and stores the user 
 - Docker
 - Docker Compose
 
-Please note that this project doesn't work offline
+Please note that this project needs an Internet connection (maps, routes, parking data).
 
-## Important
+## Stack
 
-You may need to wait a little after setting up the website, before using elements using the database, since it needs to load before.
-For instance you may get the warning : `Warning: mysqli_connect(): (HY000/2002)`. In that case, just wait a couple of minutes.
+| Part | Version | Why |
+| --- | --- | --- |
+| PHP + Apache | 8.5 (`php:8.5-apache-trixie`, Debian 13) | Supported until the end of 2029, Argon2id and OPcache built in |
+| MySQL | 9.7 LTS (`mysql:9.7`) | Long-term support release: no surprise major upgrade |
+| Composer | 2.9 (build only) | Installs PHPMailer 7, kept outside the web root |
+| Front-end | Vanilla JS, Chart.js 4, Leaflet 1.9, Font Awesome | Served by the site itself (no CDN) |
+
+### How the image is built
+
+The `Dockerfile` has two stages:
+
+1. **vendor** (`composer:2.9`): installs the PHP packages from `composer.lock`. This layer is cached and only rebuilt when `composer.json` or `composer.lock` change.
+2. **app** (`php:8.5-apache-trixie`): adds the `mysqli` extension, the production `php.ini`, the Apache security settings (`docker/`), copies the packages to `/var/www/vendor` and the site to `/var/www/html`. Composer itself is not in the final image.
+
+`.dockerignore` keeps `.git`, `.env`, `docs/`, the Markdown files and the database dump out of the image.
+
+### How the containers run
+
+- `db` (MySQL) stores its data in the `db-data` volume. It creates the tables and the demo account from `data/init.sql` on its first start only. Its health check pings MySQL over TCP, which only answers once the first-start setup is finished.
+- `app` starts only when `db` is healthy (`depends_on: condition: service_healthy`). It keeps its cache and the contact messages in the `app-storage` volume. Its health check calls `/health.php`.
+- Both restart automatically (`restart: unless-stopped`) and read their settings from `.env`.
+- Database updates (new tables or columns) are applied by the app itself on the first database access, so an existing database is never lost.
 
 ## Installation
 
@@ -52,15 +72,40 @@ Then:
 - Download & install: https://docs.docker.com/desktop/install/windows-install/
 - Run `wsl --update`
 
-### How to build the containers
+### How to build and start
 
-Run the following command in the root of this project (parking-app/): `docker compose up -d`
+```bash
+cp .env.example .env    # then fill in the values
+docker compose up -d --build
+```
 
+The first start takes about a minute: the site opens once `docker compose ps` shows both containers as `healthy`.
 
-### How to stop the containers
+### Development mode
 
-Run the following command in the root of this project (parking-app/): `docker compose down`
+To see code changes without rebuilding, add `compose.dev.yml` (it mounts this folder into the container):
 
+```bash
+docker compose -f docker-compose.yml -f compose.dev.yml up -d --build
+```
+
+### How to stop
+
+```bash
+docker compose down        # keeps the data
+docker compose down -v     # also deletes the database and the cache
+```
+
+### Upgrading from an older version
+
+Older versions used `image: mysql` without a version and an unnamed volume. If the site says that the MySQL user or password doesn't match, or that MySQL doesn't answer, start from a fresh database:
+
+```bash
+docker compose down -v --remove-orphans
+docker compose up -d --build
+```
+
+To see why MySQL doesn't start: `docker compose logs db`.
 
 #### If you get an error:
 
@@ -93,13 +138,11 @@ Go to http://localhost:8000/ in your web browser
 
 ### To edit the database (admin)
 
-1. Run `docker ps`
-2. Get the CONTAINER ID (1st column) of the mysql IMAGE
-3. Replace CONTAINER_ID with what you got in (2.), in `docker exec -ti CONTAINER_ID bash` and run it
-4. Enter `mysql -p`
-6. Enter the password that was defined in the variable MYSQL_ROOT_PASSWORD in .env
-7. Enter `use usersdata;`
-8. Enter the queries you want to do
+```bash
+docker compose exec db mysql -u root -p usersdata
+```
+
+Enter the `MYSQL_ROOT_PASSWORD` of `.env`, then type your SQL queries.
 
 ## Authors
 

@@ -97,6 +97,80 @@ $pageTitle = 'Graphiques';
 				</div>
 			</section>
 		</div>
+
+		<h2 class="chart-section-title">En détail</h2>
+		<div class="chart-grid chart-grid--pairs">
+			<section class="card chart-card">
+				<header class="chart-card__head">
+					<div>
+						<h2>Dépenses cumulées</h2>
+						<p id="cumulativeHint">Total depuis le 1<sup>er</sup> janvier</p>
+					</div>
+					<div class="chart-legend">
+						<span style="--legend-clr: var(--chart-1)" id="legendCumulative"></span>
+						<span class="chart-legend__ghost" id="legendCumulativePrev"></span>
+						<span class="chart-legend__dashed" style="--legend-clr: var(--clr-amber)" id="legendBudget"></span>
+					</div>
+				</header>
+				<div class="chart-box">
+					<canvas id="cumulative" role="img" aria-label="Dépenses cumulées sur l'année"></canvas>
+					<div class="chart-empty" id="cumulativeEmpty" hidden>
+						<i class="fa-solid fa-chart-area" aria-hidden="true"></i>
+						<p>Aucune dépense enregistrée cette année.</p>
+					</div>
+				</div>
+			</section>
+			<section class="card chart-card">
+				<header class="chart-card__head">
+					<div>
+						<h2>Jours de la semaine</h2>
+						<p id="weekdaysHint">Quand vous vous garez</p>
+					</div>
+				</header>
+				<div class="chart-box">
+					<canvas id="weekdays" role="img" aria-label="Stationnements par jour de la semaine"></canvas>
+					<div class="chart-empty" id="weekdaysEmpty" hidden>
+						<i class="fa-solid fa-calendar-week" aria-hidden="true"></i>
+						<p>Aucun stationnement enregistré cette année.</p>
+					</div>
+				</div>
+			</section>
+			<section class="card chart-card">
+				<header class="chart-card__head">
+					<div>
+						<h2>Vos parkings</h2>
+						<p>Les 5 où vous dépensez le plus</p>
+					</div>
+				</header>
+				<div class="chart-box">
+					<canvas id="parkings" role="img" aria-label="Dépenses par parking"></canvas>
+					<div class="chart-empty" id="parkingsEmpty" hidden>
+						<i class="fa-solid fa-square-parking" aria-hidden="true"></i>
+						<p>Aucun stationnement enregistré cette année.</p>
+					</div>
+				</div>
+			</section>
+			<section class="card chart-card">
+				<header class="chart-card__head">
+					<div>
+						<h2>Gratuit ou payant</h2>
+						<p>Part des stationnements</p>
+					</div>
+					<div class="chart-legend">
+						<span style="--legend-clr: var(--clr-green)">Gratuit</span>
+						<span style="--legend-clr: var(--chart-2)">Payant</span>
+					</div>
+				</header>
+				<div class="chart-box chart-box--donut">
+					<canvas id="feeShare" role="img" aria-label="Stationnements gratuits et payants"></canvas>
+					<div class="chart-donut-label" id="feeShareLabel" aria-hidden="true"></div>
+					<div class="chart-empty" id="feeShareEmpty" hidden>
+						<i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
+						<p>Aucun stationnement enregistré cette année.</p>
+					</div>
+				</div>
+			</section>
+		</div>
 	</main>
 
 	<?php include_once("Footer.php"); ?>

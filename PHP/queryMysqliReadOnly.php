@@ -42,6 +42,47 @@ switch ($data) {
 		}
 		json_response($result);
 
+	// Details of one year for the statistics page: weekdays, parkings, free or paid, monthly budget
+	case 'yearDetails':
+		$year = filter_var($_GET['y'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1970, 'max_range' => 2100]]);
+		if ($year === false) {
+			json_response(['error' => 'Année invalide'], 400);
+		}
+		$range = [$idUser, "$year-01-01", "$year-12-31"];
+		$weekdays = array_fill(0, 7, ['visits' => 0, 'expenses' => 0.0]);
+		$stmt = db_query(
+			'SELECT WEEKDAY(dateVisited) AS d, COUNT(*) AS n, SUM(expenses) AS total FROM ParkingVisite
+			 WHERE idUser = ? AND dateVisited BETWEEN ? AND ? GROUP BY WEEKDAY(dateVisited)',
+			'iss', $range
+		);
+		foreach ($stmt->get_result() as $row) {
+			$weekdays[(int) $row['d']] = ['visits' => (int) $row['n'], 'expenses' => money($row['total'])];
+		}
+		$stmt = db_query(
+			"SELECT COALESCE(NULLIF(p.name, ''), CONCAT_WS(' ', a.street, a.city), 'Parking') AS name, COUNT(*) AS n, SUM(v.expenses) AS total
+			 FROM ParkingVisite v JOIN Parking p ON p.idParking = v.idParking JOIN Addresses a ON a.idAddress = p.idAddress
+			 WHERE v.idUser = ? AND v.dateVisited BETWEEN ? AND ?
+			 GROUP BY p.idParking, name ORDER BY total DESC, n DESC LIMIT 5",
+			'iss', $range
+		);
+		$parkings = [];
+		foreach ($stmt->get_result() as $row) {
+			$parkings[] = ['name' => $row['name'], 'visits' => (int) $row['n'], 'expenses' => money($row['total'])];
+		}
+		$row = db_query(
+			'SELECT COALESCE(SUM(expenses = 0), 0) AS free, COALESCE(SUM(expenses > 0), 0) AS paid FROM ParkingVisite
+			 WHERE idUser = ? AND dateVisited BETWEEN ? AND ?',
+			'iss', $range
+		)->get_result()->fetch_assoc();
+		$budget = db_query('SELECT budget FROM Users WHERE idUser = ?', 'i', [$idUser])->get_result()->fetch_row()[0] ?? null;
+		json_response([
+			'weekdays' => $weekdays,
+			'parkings' => $parkings,
+			'free' => (int) $row['free'],
+			'paid' => (int) $row['paid'],
+			'budget' => $budget === null ? null : money($budget),
+		]);
+
 	case 'idUser':
 		echo $idUser;
 		exit;

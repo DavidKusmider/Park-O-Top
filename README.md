@@ -186,7 +186,7 @@ Go to http://localhost:8000/ in your web browser
 - **Filters**: radius and number of results trigger a new search. Price, payment, type (underground, multi-storey, surface), size, "open now", disabled spaces and charging points filter the results at once. They are saved in the browser.
 - **Notifications**: each search, location request, route and error shows a short message with what happened, and a button to retry or widen the search when nothing is found.
 - **Parking details**: a bar chart of the estimated occupancy hour by hour, facts from OpenStreetMap (type, max height, operator, website…), links to open the parking in OpenStreetMap, Google Maps, Waze or Apple Maps, and a share button.
-- **Routes**: up to three car routes with arrival times, an "avoid tolls" option, the walk from the parking to the address, and clickable steps that show each turn on the map.
+- **Routes**: up to two car routes with arrival times, an "avoid tolls" option, the walk from the parking to the address, and clickable steps that show each turn on the map.
 
 The occupancy chart is an **estimate**. It comes from the places around the parking (shops, offices, schools…), the hour and the day, not from live sensors.
 

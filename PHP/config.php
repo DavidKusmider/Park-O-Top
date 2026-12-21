@@ -41,9 +41,9 @@ function send_security_headers(): void {
 		'default-src' => "'self'",
 		'script-src' => "'self' 'nonce-" . csp_nonce() . "'",
 		'style-src' => "'self' 'unsafe-inline'",           // style="" attributes and map library styles
-		'img-src' => "'self' data: https://*.basemaps.cartocdn.com",
+		'img-src' => "'self' data: https://*.basemaps.cartocdn.com https://commons.wikimedia.org https://upload.wikimedia.org https://*.fbcdn.net",
 		'font-src' => "'self'",
-		'connect-src' => "'self' https://router.project-osrm.org",
+		'connect-src' => "'self' https://router.project-osrm.org https://routing.openstreetmap.de",
 		'object-src' => "'none'",
 		'base-uri' => "'self'",
 		'form-action' => "'self'",

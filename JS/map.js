@@ -823,7 +823,7 @@ async function showRoutes() {
 			const bounds = new google.maps.LatLngBounds();
 			result.routes[0].path.forEach((point) => bounds.extend(point));
 			if (walkLeg) walkLeg.points.forEach((point) => bounds.extend(point));
-			map.fitBounds(bounds, fitPadding());
+			quietMove(() => map.fitBounds(bounds, fitPadding()));
 		}
 		const route = result.routes[0];
 		const total = route.duration + (walkLeg ? walkLeg.duration : 0);
@@ -981,12 +981,12 @@ function placeParkingMarkers(fit) {
 		const bounds = new google.maps.LatLngBounds();
 		shown.forEach((i) => bounds.extend(parkings[i].pos));
 		if (searchCenter && searchCenter.lat != null) bounds.extend(searchCenter);
-		programmaticMove = true;
-		map.fitBounds(bounds, fitPadding());
-		// One parking only: don't zoom in too much
-		google.maps.event.addListenerOnce(map, 'idle', () => {
-			if (map.getZoom() > 17) map.setZoom(17);
-			setTimeout(() => { programmaticMove = false; }, 300);
+		quietMove(() => {
+			map.fitBounds(bounds, fitPadding());
+			// One parking only: don't zoom in too much
+			google.maps.event.addListenerOnce(map, 'idle', () => {
+				if (map.getZoom() > 17) map.setZoom(17);
+			});
 		});
 	}
 }
@@ -1004,11 +1004,27 @@ function fitPadding() {
 function showOnMap(latlng, zoom) {
 	const mobile = window.matchMedia('(max-width: 820px)').matches;
 	const panel = document.getElementById('sideBarContent');
-	map.setCenter(latlng);
-	if (map.getZoom() !== zoom) map.setZoom(zoom);
-	if (!panel) return;
-	if (mobile) map.panBy(0, panel.offsetHeight / 2);
-	else map.panBy(-panel.offsetWidth / 2, 0);
+	quietMove(() => {
+		map.setCenter(latlng);
+		if (map.getZoom() !== zoom) map.setZoom(zoom);
+		if (!panel) return;
+		if (mobile) map.panBy(0, panel.offsetHeight / 2);
+		else map.panBy(-panel.offsetWidth / 2, 0);
+	});
+}
+
+/* Map moves made by the site, not by the user: they don't offer "Rechercher dans cette zone".
+   The flag stays on until the map has settled (a short while after its last "idle"). */
+function quietMove(move) {
+	programmaticMove = true;
+	clearTimeout(quietMove.timer);
+	move();
+	const settle = () => {
+		clearTimeout(quietMove.timer);
+		quietMove.timer = setTimeout(() => { programmaticMove = false; }, 400);
+	};
+	google.maps.event.addListenerOnce(map, 'idle', settle);
+	quietMove.timer = setTimeout(() => { programmaticMove = false; }, 2000);
 }
 
 function refreshMarkerIcons() {

@@ -103,61 +103,27 @@ function getPaymentMethod(data) {
 }
 
 /*
-  Overpass API client.
-  The public servers are free but often busy or down: each request has a time limit,
-  is retried once when the server is overloaded (429/502/503/504), then sent to the next server.
-  An answer that is not JSON (error or anti-bot page) also moves on to the next server.
+  OpenStreetMap data comes from PHP/overpass.php: the server queries Overpass,
+  keeps the answers in a cache and tries several public servers when one is busy.
 */
 
-const OVERPASS_SERVERS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter'
-];
-const OVERPASS_TIMEOUT_MS = 30000;
-const OVERPASS_BUSY = [429, 502, 503, 504];
+const OSM_TIMEOUT_MS = 75000;
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function overpassFetch(query) {
-  // [timeout:25] asks the server to stop after 25 s instead of the default 180 s
-  const body = new URLSearchParams({ data: '[out:json][timeout:25];' + query });
-  const errors = [];
-
-  for (const server of OVERPASS_SERVERS) {
-    const host = new URL(server).hostname;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), OVERPASS_TIMEOUT_MS);
-      try {
-        const response = await fetch(server, { method: 'POST', body: body, signal: controller.signal });
-        if (response.ok) {
-          const text = await response.text();
-          try {
-            const json = JSON.parse(text);
-            if (Array.isArray(json.elements)) return json;
-          } catch (e) { /* not JSON: handled below */ }
-          errors.push(host + ' : réponse invalide');
-          break; // next server
-        }
-        errors.push(host + ' : HTTP ' + response.status);
-        if (!OVERPASS_BUSY.includes(response.status)) {
-          break; // not a "busy" error: next server
-        }
-        if (attempt === 0) await sleep(1500); // busy: wait a little, retry once
-      } catch (err) {
-        errors.push(host + ' : ' + (err.name === 'AbortError' ? 'délai dépassé' : 'injoignable'));
-        break;
-      } finally {
-        clearTimeout(timer);
-      }
+async function osmData(params) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), OSM_TIMEOUT_MS);
+  try {
+    const response = await fetch('./PHP/overpass.php?' + new URLSearchParams(params), { signal: controller.signal });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.error || 'serveurs OpenStreetMap indisponibles');
     }
+    return json;
+  } catch (err) {
+    throw err.name === 'AbortError' ? new Error('délai dépassé') : err;
+  } finally {
+    clearTimeout(timer);
   }
-  console.warn('Overpass servers failed:', errors);
-  throw new Error('serveurs OpenStreetMap indisponibles');
 }
 
 
@@ -205,7 +171,7 @@ function getParkingName(data) {
   Get all of the parkings in the searched area and get or calculate their associated data
 */
 
-async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxElements) {
+async function getParkingsData(searchPos, userPos, areaName, maxDistance, maxElements) {
   // Progress shown over the map (setSearchMessage is defined in map.js)
   const status = (text) => { if (typeof setSearchMessage === 'function') setSearchMessage(text, 'loading'); };
 
@@ -220,20 +186,21 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
   }
   // We only take nodes with the capacity tag because we don't have borders to get an surface used to get an approximation of this capacity
 
-  // Public parkings only (private ones are useless to the user). Nodes need a capacity tag,
-  // because without borders we can't estimate their capacity from a surface.
-  const filter = '[amenity=parking][access!~"^(private|no)$"]';
-  const where = (areaParams == "") ? '(around:' + searchRadius + ',' + searchPos.lat + ',' + searchPos.lng + ')' : '(area.searchArea)';
-  const query = (areaParams == "" ? '' : areaParams.replace(/;$/, '->.searchArea;'))
-    + '(way' + filter + where + ';relation' + filter + where + ';node' + filter + '[capacity]' + where + ';);'
-    // more results than needed: some are dropped below, then the nearest ones are kept
-    + 'out tags bb ' + (maxElements * 3) + ';';
+  // The query itself is built by the server (PHP/overpass.php)
+  const params = { type: 'parkings', max: maxElements };
+  if (areaName) {
+    params.area = areaName;
+  } else {
+    params.lat = searchPos.lat;
+    params.lng = searchPos.lng;
+    params.radius = Math.round(searchRadius);
+  }
 
   let data = [];
 
   try {
     status("Recherche des parkings…");
-    const out = await overpassFetch(query);
+    const out = await osmData(params);
     let nbParkings = out.elements.length;
 
     status("Traitement des données…");
@@ -314,52 +281,29 @@ async function getParkingsData(searchPos, userPos, areaParams, maxDistance, maxE
 }
 
 /*
-  Count, in one Overpass request, the activities around a point that can have an impact
-  on the number of available slots (one "out count" per activity, in the same order)
+  Number of each activity in a 500 m circle around a point (same order as in getNbOfAvailableSlots)
 */
 
-async function countNearbyElements(pos, filters) {
-  const around = '(around:500,' + pos.lat + ',' + pos.lng + ')';
-  const query = filters.map((filter) => 'nwr' + filter + around + ';out count;').join('');
-  const out = await overpassFetch(query);
-  return out.elements.map((element) => parseInt(element.tags.total) || 0);
+async function countNearbyElements(pos) {
+  const out = await osmData({ type: 'activity', lat: pos.lat, lng: pos.lng });
+  return out.counts;
 }
 
 /*
-  Get the name of the city where is located the given point defined by its latitude and longitude
-*/
-async function getCityName(pos) {
-  const address = await getAddressFromPos(pos);
-  return address.city;
-}
-
-/*
-  Get the populatio nof the city where is located the given point defined by its latitude and longitude
+  Population of a city (optional: 0 when unknown)
 */
 
 const cityPopulationCache = new Map();
 
-async function getCityPopulation(pos) {
-  // Optional data: if it can't be fetched, the prediction is made without it
-  try {
-    const city = await getCityName(pos);
-    if (!city) {
-      return 0;
-    }
-    if (cityPopulationCache.has(city)) {
-      return cityPopulationCache.get(city);
-    }
-    const response = await fetch('https://nominatim.openstreetmap.org/search?countrycodes=fr&format=json&extratags=1&limit=1&city=' + encodeURIComponent(city));
-    const json = await response.json();
-    if (json.length != 0 && json[0].extratags && json[0].extratags.population) {
-      const population = parseInt(json[0].extratags.population) || 0;
-      cityPopulationCache.set(city, population);
-      return population;
-    }
-  } catch (err) {
-    console.warn("City population not available", err);
+async function getCityPopulation(city) {
+  if (!city) {
+    return 0;
   }
-  return 0;
+  if (!cityPopulationCache.has(city)) {
+    const population = osmData({ type: 'population', city: city }).then((out) => out.population || 0).catch(() => 0);
+    cityPopulationCache.set(city, population);
+  }
+  return cityPopulationCache.get(city);
 }
 
 
@@ -507,8 +451,9 @@ async function getNbOfAvailableSlots(parking) {
   let date = new Date();
   let currentDate = { hour: date.getHours(), month: date.getMonth() + 1, day: date.getDate() }; // months from 1 to 12, like isHolidays()
 
-  // Optional: the population of the city gives a more accurate value (never throws)
-  const cityPopulation = await getCityPopulation(searchPos);
+  // Optional: the population of the city gives a more accurate value (never throws).
+  // The address of the parking is already known (shown in the details), so no extra request is needed.
+  const cityPopulation = await getCityPopulation(parking.address && parking.address.city);
 
   // [Overpass filter, holidays ratio, opening hours, importance] of each activity
   const always = { morning: true, noon: true, afternoon: true, evening: true, night: true };
@@ -527,8 +472,8 @@ async function getNbOfAvailableSlots(parking) {
     ['[amenity=parking]', 0.0, always, -0.8]
   ];
 
-  // One request instead of eleven (the public Overpass servers limit requests per user)
-  const counts = await countNearbyElements(searchPos, activities.map((a) => a[0]));
+  // One request for the 11 activities (the filters themselves are in PHP/overpass.php)
+  const counts = await countNearbyElements(searchPos);
   const data = activities.map((a, i) => ({
     weight: getWeight(cityPopulation, currentDate, a[1], a[2], a[3]),
     count: counts[i]

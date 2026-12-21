@@ -121,7 +121,6 @@ async function refreshUserLocation() {
 		userLocation.lng = pos.coords.longitude;
 		placeUserMarker();
 	} catch (error) {
-		console.error(error);
 		const reasons = {
 			1: "vous avez refusé l'accès à votre position.",
 			2: 'votre navigateur ne trouve pas votre position.',
@@ -142,15 +141,14 @@ function hasUserLocation() {
 /*
 	Run a parking search and show the results
 */
-async function runParkingSearch(center, areaParams) {
+async function runParkingSearch(center, areaName) {
 	searchCenter = center;
 	setSearchMessage('Recherche des parkings…', 'loading');
 	try {
-		const data = await getParkingsData(center, userLocation, areaParams, searchRadius, nbMaxResults);
+		const data = await getParkingsData(center, userLocation, areaName, searchRadius, nbMaxResults);
 		showResults(data);
 	} catch (err) {
-		console.error(err);
-		setSearchMessage('Les parkings n\'ont pas pu être récupérés (' + err.message + '). Le service OpenStreetMap est peut-être surchargé : réessayez dans un instant.', 'error');
+		setSearchMessage('Les parkings n\'ont pas pu être récupérés : ' + err.message, 'error');
 	}
 }
 
@@ -186,7 +184,7 @@ async function getSearchFilters() {
 	refreshUserLocation();
 	removeAddressMarker();
 	// ["ref:INSEE"] keeps only French administrative areas (there are other "Paris" in the world)
-	await runParkingSearch({ lat: null, lng: null }, 'area[name="' + areaName.replace(/"/g, '') + '"]["ref:INSEE"];');
+	await runParkingSearch({ lat: null, lng: null }, areaName);
 }
 
 function hasUserLocationAt(pos) {
@@ -360,7 +358,6 @@ async function selectParking(index) {
 		try {
 			parking.address = await getAddressFromPos(parking.pos);
 		} catch (err) {
-			console.error('Address could not be fetched', err);
 			parking.address = { formatted: 'Adresse inconnue' };
 		}
 		if (selectedIndex === index) addressBox.textContent = parking.address.formatted;
@@ -399,7 +396,6 @@ function showAvailability(parking, index) {
 	getNbOfAvailableSlots(parking).then((free) => {
 		parking.nbFreeSlots = free;
 	}).catch((err) => {
-		console.error('Data could not be fetched or parsed from Overpass API', err);
 		parking.nbFreeSlots = -2;
 	}).finally(draw);
 }

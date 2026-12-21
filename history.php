@@ -10,7 +10,7 @@ $pageTitle = 'Historique';
         <script src="JS/userProfile.js"></script>
     </head>
 
-    <body onload="initDates()">
+    <body>
         <?php include_once("Header.php"); ?>
 
         <section class="page-hero">
@@ -47,11 +47,11 @@ $pageTitle = 'Historique';
                 <div class="date-range">
                     <div class="field">
                         <label for="Start_date">Du</label>
-                        <input type="date" id="Start_date" name="Start_date" oninput="refreshDate()" min="2010-01-01" max="2030-12-31">
+                        <input type="date" id="Start_date" name="Start_date" min="2010-01-01" max="2030-12-31">
                     </div>
                     <div class="field">
                         <label for="End_date">Au</label>
-                        <input type="date" id="End_date" name="End_date" oninput="refreshDate()" min="2010-01-01" max="2030-12-31">
+                        <input type="date" id="End_date" name="End_date" min="2010-01-01" max="2030-12-31">
                     </div>
                     <div class="chips" role="group" aria-label="Périodes rapides">
                         <button type="button" class="chip" data-period="month" aria-pressed="false">30 jours</button>

@@ -13,7 +13,7 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 		<script src="./JS/index.js"></script>
 		<script src="./JS/map.js"></script>
 		<script src="./JS/getParkingData.js"></script>
-		<script>
+		<script nonce="<?= csp_nonce() ?>">
 			// Address typed in a search bar (searched once the page is ready)
 			window.pendingAddressSearch = <?= json_encode($query, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 		</script>
@@ -29,10 +29,10 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 			</div>
 
 			<aside class="panel" id="sideBarContent" aria-label="Recherche de parkings">
-				<button type="button" class="panel__handle" onclick="toggleMenuVisibility()" aria-label="Agrandir ou réduire le panneau"></button>
+				<button type="button" class="panel__handle" aria-label="Agrandir ou réduire le panneau"></button>
 
 				<div class="panel__top">
-					<form class="panel__search" id="search-address-form" role="search" onsubmit="searchAddressFromPanel(); return false;">
+					<form class="panel__search" id="search-address-form" role="search">
 						<div class="search-input">
 							<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
 							<label for="search-address-text" class="visually-hidden">Adresse, ville ou lieu</label>
@@ -41,11 +41,11 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 						<button type="submit" class="btn btn--solid btn--icon" style="--clr: var(--clr-red)" aria-label="Rechercher"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
 					</form>
 
-					<button type="button" class="btn btn--block" style="--clr: var(--clr-blue)" id="nearMeButton" onclick="searchNearUser()"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> Parkings autour de moi</button>
+					<button type="button" class="btn btn--block" style="--clr: var(--clr-blue)" id="nearMeButton"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> Parkings autour de moi</button>
 
 					<details class="filters" id="filtersBox">
 						<summary><i class="fa-solid fa-sliders" aria-hidden="true"></i> Filtres <span class="summary__value" id="filtersSummary"></span> <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
-						<form class="filters__body" onsubmit="getSearchFilters(); return false;">
+						<form class="filters__body" id="filtersForm">
 							<div class="field">
 								<label for="selectSearchParams">Zone</label>
 								<select id="selectSearchParams">
@@ -56,11 +56,11 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 							</div>
 							<div class="field">
 								<label for="distanceSlider">Distance maximale : <output>1</output> km</label>
-								<input id="distanceSlider" name="distanceSlider" type="range" oninput="this.previousElementSibling.querySelector('output').value = this.value;" value="1" min="0.5" max="10" step="0.5">
+								<input id="distanceSlider" name="distanceSlider" type="range" value="1" min="0.5" max="10" step="0.5">
 							</div>
 							<div class="field">
 								<label for="nbMaxSlider">Nombre de parkings : <output>10</output></label>
-								<input id="nbMaxSlider" name="nbMaxSlider" type="range" oninput="this.previousElementSibling.querySelector('output').value = this.value;" value="10" min="1" max="100" step="1">
+								<input id="nbMaxSlider" name="nbMaxSlider" type="range" value="10" min="1" max="100" step="1">
 							</div>
 							<button type="submit" class="btn btn--block btn--sm" style="--clr: var(--clr-neutral)"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Appliquer et rechercher</button>
 						</form>
@@ -147,6 +147,6 @@ $query = mb_substr(trim($_GET['q'] ?? ''), 0, 200);
 			</aside>
 		</main>
 
-		<script>window.addEventListener('load', initializeForms);</script>
+		<script nonce="<?= csp_nonce() ?>">window.addEventListener('load', initializeForms);</script>
 	</body>
 </html>

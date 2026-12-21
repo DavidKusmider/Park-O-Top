@@ -38,7 +38,7 @@ $budget = db_query('SELECT budget FROM Users WHERE idUser = ?', 'i', [current_us
             </div>
 
             <div class="settings-grid">
-                <form class="card settings" method="post" action="PHP/account.php" id="profileForm">
+                <form class="card settings" method="post" action="PHP/account.php" id="profileForm"><?= csrf_field() ?>
                     <input type="hidden" name="action" value="profile">
                     <h2><i class="fa-solid fa-id-card" aria-hidden="true"></i> Informations</h2>
                     <div class="field">
@@ -56,7 +56,7 @@ $budget = db_query('SELECT budget FROM Users WHERE idUser = ?', 'i', [current_us
                     <button type="submit" class="btn btn--solid" style="--clr: var(--clr-blue)"><i class="fa-solid fa-check" aria-hidden="true"></i> Enregistrer</button>
                 </form>
 
-                <form class="card settings" method="post" action="PHP/account.php" id="passwordForm">
+                <form class="card settings" method="post" action="PHP/account.php" id="passwordForm"><?= csrf_field() ?>
                     <input type="hidden" name="action" value="password">
                     <h2><i class="fa-solid fa-key" aria-hidden="true"></i> Mot de passe</h2>
                     <div class="field">
@@ -64,17 +64,17 @@ $budget = db_query('SELECT budget FROM Users WHERE idUser = ?', 'i', [current_us
                         <input class="input" type="password" id="currentPasswd" name="currentPasswd" required autocomplete="current-password">
                     </div>
                     <div class="field">
-                        <label for="newPasswd">Nouveau mot de passe (8 caractères minimum)</label>
-                        <input class="input" type="password" id="newPasswd" name="newPasswd" required minlength="8" autocomplete="new-password">
+                        <label for="newPasswd">Nouveau mot de passe (8 caractères minimum, lettres et chiffres)</label>
+                        <input class="input" type="password" id="newPasswd" name="newPasswd" required minlength="8" maxlength="128" autocomplete="new-password">
                     </div>
                     <div class="field">
                         <label for="confirmPasswd">Confirmation</label>
-                        <input class="input" type="password" id="confirmPasswd" name="confirmPasswd" required minlength="8" autocomplete="new-password">
+                        <input class="input" type="password" id="confirmPasswd" name="confirmPasswd" required minlength="8" maxlength="128" autocomplete="new-password">
                     </div>
                     <button type="submit" class="btn btn--solid" style="--clr: var(--clr-neutral)"><i class="fa-solid fa-lock" aria-hidden="true"></i> Changer le mot de passe</button>
                 </form>
 
-                <form class="card settings" method="post" action="PHP/account.php" id="budgetSettings">
+                <form class="card settings" method="post" action="PHP/account.php" id="budgetSettings"><?= csrf_field() ?>
                     <input type="hidden" name="action" value="budget">
                     <h2><i class="fa-solid fa-piggy-bank" aria-hidden="true"></i> Budget mensuel</h2>
                     <p class="muted">Suivez vos dépenses du mois sur la page Historique. Laissez vide pour ne pas avoir de budget.</p>
@@ -91,13 +91,13 @@ $budget = db_query('SELECT budget FROM Users WHERE idUser = ?', 'i', [current_us
                 <section class="card settings settings--danger" aria-labelledby="deleteTitle">
                     <h2 id="deleteTitle"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Supprimer le compte</h2>
                     <p class="muted">Votre compte, vos visites et vos favoris sont supprimés définitivement. Pensez à exporter vos visites avant.</p>
-                    <button type="button" class="btn" style="--clr: var(--danger)" id="deleteAccountButton" onclick="document.getElementById('deleteDialog').showModal()"><i class="fa-solid fa-trash" aria-hidden="true"></i> Supprimer mon compte</button>
+                    <button type="button" class="btn" style="--clr: var(--danger)" id="deleteAccountButton" data-dialog-open="deleteDialog"><i class="fa-solid fa-trash" aria-hidden="true"></i> Supprimer mon compte</button>
                 </section>
             </div>
         </main>
 
         <dialog class="dialog" id="deleteDialog" aria-labelledby="deleteDialogTitle">
-            <form class="dialog__box" method="post" action="PHP/account.php">
+            <form class="dialog__box" method="post" action="PHP/account.php"><?= csrf_field() ?>
                 <input type="hidden" name="action" value="delete">
                 <h2 id="deleteDialogTitle"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true" style="color: var(--danger)"></i> Supprimer le compte ?</h2>
                 <p class="muted">Cette action est définitive. Entrez votre mot de passe pour confirmer.</p>

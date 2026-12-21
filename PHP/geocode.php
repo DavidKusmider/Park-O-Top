@@ -16,10 +16,17 @@ if ($key === '') {
 	json_response(['error' => 'OPENCAGE_API_KEY manquante dans .env'], 500);
 }
 
-// Small cache in the session: the same parking is often clicked several times
-$cacheKey = round($lat, 6) . ',' . round($lng, 6);
-if (isset($_SESSION['geocodeCache'][$cacheKey])) {
-	json_response($_SESSION['geocodeCache'][$cacheKey]);
+// Cache shared by all users (30 days): the same parkings are clicked again and again
+$cacheKey = 'geocode:' . round($lat, 5) . ',' . round($lng, 5);
+$cached = cache_get($cacheKey, 30 * 24 * 3600);
+if ($cached !== null) {
+	json_response($cached);
+}
+
+// The OpenCage quota is shared: at most 60 new lookups per address and per 10 minutes
+$wait = throttle('geocode:' . client_ip(), 60, 600);
+if ($wait > 0) {
+	json_response(['error' => wait_message($wait, 'Trop de recherches d\'adresse')], 429);
 }
 
 $url = 'https://api.opencagedata.com/geocode/v1/json?' . http_build_query([
@@ -53,5 +60,5 @@ $address = [
 	'formatted' => $json['results'][0]['formatted'] ?? '',
 ];
 
-$_SESSION['geocodeCache'][$cacheKey] = $address;
+cache_set($cacheKey, $address);
 json_response($address);

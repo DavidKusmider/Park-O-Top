@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/config.php';
+require_post_form('../index.php');
 
 // Destroy the whole session (data and cookie)
 $_SESSION = [];

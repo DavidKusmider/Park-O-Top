@@ -20,6 +20,14 @@ function back_to_form(string $type, string $message): void {
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 	back_to_form('error', 'Méthode non autorisée');
 }
+if (!csrf_valid()) {
+	back_to_form('error', CSRF_MESSAGE);
+}
+// At most 5 messages per address and per hour
+$wait = throttle_wait('contact:' . client_ip(), 5);
+if ($wait > 0) {
+	back_to_form('error', wait_message($wait, 'Vous avez envoyé beaucoup de messages'));
+}
 
 $lastName = trim($_POST['lastName'] ?? '');
 $firstName = trim($_POST['firstName'] ?? '');
@@ -55,6 +63,7 @@ if ($errors) {
 	back_to_form('error', 'Champs invalides : ' . implode(', ', $errors));
 }
 
+throttle_hit('contact:' . client_ip(), 3600);
 $dateContact = date('Y-m-d');
 $sent = false;
 

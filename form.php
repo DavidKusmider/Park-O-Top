@@ -44,7 +44,7 @@ if (!$old && is_logged_in()) {
 				<?php if ($flash): ?>
 					<div class="alert <?= $flash['type'] === 'success' ? 'alert--success' : 'alert--error' ?> form-flash" role="alert"><?= e($flash['message']) ?></div>
 				<?php endif; ?>
-				<form action="./PHP/formCheck.php" method="post" id="formMsg">
+				<form action="./PHP/formCheck.php" method="post" id="formMsg"><?= csrf_field() ?>
 					<div class="form-grid">
 						<div class="field">
 							<label for="contactFirstName">Prénom</label>

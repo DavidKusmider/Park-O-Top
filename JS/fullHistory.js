@@ -196,6 +196,9 @@ async function deleteVisit(visit, place, row) {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+	document.getElementById("viewFull").addEventListener("click", createFullTable);
+	document.getElementById("viewByParking").addEventListener("click", createTableByParking);
+	document.getElementById("tableFilter").addEventListener("input", filterTable);
 	const form = document.getElementById("editVisitForm");
 	if (!form) return;
 	form.addEventListener("submit", saveEditedVisit);

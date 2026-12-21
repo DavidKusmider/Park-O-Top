@@ -800,6 +800,15 @@ function startPendingSearch() {
 /* ===================== Page setup ===================== */
 
 window.addEventListener('DOMContentLoaded', () => {
+	// Panel controls (no inline handlers: the Content-Security-Policy blocks them)
+	document.querySelector('.panel__handle').addEventListener('click', toggleMenuVisibility);
+	document.querySelector('.panel__search').addEventListener('submit', (event) => { event.preventDefault(); searchAddressFromPanel(); });
+	document.getElementById('nearMeButton').addEventListener('click', searchNearUser);
+	document.getElementById('filtersForm').addEventListener('submit', (event) => { event.preventDefault(); getSearchFilters(); });
+	for (const id of ['distanceSlider', 'nbMaxSlider']) {
+		const slider = document.getElementById(id);
+		slider.addEventListener('input', () => { slider.previousElementSibling.querySelector('output').value = slider.value; });
+	}
 	const sort = document.getElementById('resultsSort');
 	if (!sort) return;
 	initMap();

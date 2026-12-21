@@ -126,7 +126,7 @@ $team = [
 
 	<?php include_once("Footer.php"); ?>
 
-	<script>
+	<script nonce="<?= csp_nonce() ?>">
 		// Flip a team card (the hidden side is inert, so keyboard users never land on it)
 		document.querySelectorAll('.flip-card').forEach((card) => {
 			const front = card.querySelector('.flip-card__front');

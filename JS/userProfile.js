@@ -210,3 +210,11 @@ document.addEventListener("DOMContentLoaded", () => {
 	document.getElementById("budgetRemove").addEventListener("click", () => saveBudget(""));
 	loadBudget();
 });
+
+/* Period fields of history.php */
+window.addEventListener("load", () => {
+    if (!document.getElementById("Start_date")) return;
+    initDates();
+    document.getElementById("Start_date").addEventListener("input", refreshDate);
+    document.getElementById("End_date").addEventListener("input", refreshDate);
+});

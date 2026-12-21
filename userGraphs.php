@@ -100,6 +100,6 @@ $pageTitle = 'Graphiques';
 	</main>
 
 	<?php include_once("Footer.php"); ?>
-	<script>window.addEventListener('load', initialize);</script>
+	<script nonce="<?= csp_nonce() ?>">window.addEventListener('load', initialize);</script>
 </body>
 </html>

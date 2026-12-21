@@ -6,9 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_login_api();
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-	json_response(['error' => 'Méthode non autorisée'], 405);
-}
+require_post_api();
 
 $idUser = current_user_id();
 $id = filter_var($_POST['id'] ?? '', FILTER_VALIDATE_INT);

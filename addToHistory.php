@@ -33,7 +33,7 @@ function prefill(?string $value): string {
 			<?php endif; ?>
 
 			<div class="card">
-				<form id="addToHistoryForm" novalidate onsubmit="addToHistory(); return false;">
+				<form id="addToHistoryForm" novalidate>
 					<div class="field" style="max-width: 280px;">
 						<label for="expenses">Argent dépensé (€)</label>
 						<div class="affix">
